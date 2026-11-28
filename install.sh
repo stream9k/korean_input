@@ -1023,7 +1023,7 @@ write_openbox_autostart_ime() {
     label="IBus"
   fi
 
-  local guard_re="^[[:space:]]*[^#]*\\b${proc}\\b"
+  local guard_re="^[[:space:]]*(exec(-once)?[[:space:]]*(=[[:space:]]*)?(--no-startup-id[[:space:]]+)?|(/usr(/local)?/bin/)?)${proc}([[:space:]]|$)"
   local sh_snippet="# Korean input method (${proc})
 if command -v ${proc} >/dev/null 2>&1 && ! pgrep -x ${proc} >/dev/null 2>&1; then
   ${cmd} &

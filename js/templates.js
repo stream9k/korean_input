@@ -62,7 +62,7 @@ const WM_IME_AUTOSTART_SNIPPET = (imeProc, imeCmd) => `
         [[ "$_exec" == "true" ]] && printf '#!/bin/sh\\n' > "$_p" || touch "$_p"
       fi
     fi
-    if ! grep -qE '^[[:space:]]*[^#]*\\\\b${imeProc}\\\\b' "$_p" 2>/dev/null; then
+    if ! grep -qE '^[[:space:]]*(exec(-once)?[[:space:]]*(=[[:space:]]*)?(--no-startup-id[[:space:]]+)?|(/usr(/local)?/bin/)?)${imeProc}([[:space:]]|$)' "$_p" 2>/dev/null; then
       printf '\\n%s\\n' "$_line" >> "$_p"
     fi
     [[ "$_exec" == "true" ]] && chmod +x "$_p"
