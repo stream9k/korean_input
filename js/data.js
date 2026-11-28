@@ -276,7 +276,15 @@ const DISTRO_DATA = {
     imConfig: "im-config",
     editions: {
       tuxedo: { label: "TUXEDO OS", status: "verified", script: "tuxedo-os" },
-      q4os: { label: "Q4OS", status: "beta", script: "q4os" },
+      q4os: {
+        label: "Q4OS",
+        status: "beta",
+        script: "q4os",
+        notice: {
+          ko: "<strong>💡 Q4OS 안내:</strong> Q4OS 기본 에디션(<strong>Trinity / TDE</strong>)은 자체 내장 입력기(<code>kxkb</code>)로 한글 입력이 바로 작동합니다. TDE 환경 특성상(<code>kxkb</code> 충돌, Qt3 호환성, XEmbed 트레이) 외부 입력기(<code>fcitx5</code>·<code>ibus</code>·<code>kime</code>) 스크립트를 적용하면 정상 동작하지 않거나 트레이가 보이지 않을 수 있습니다. <strong>Trinity(TDE) 사용자는 별도 스크립트 없이 자체 <code>kxkb</code> 사용을 권장</strong>하며, <strong>Plasma(KDE)</strong> 에디션에서만 스크립트를 사용하세요.",
+          en: "<strong>💡 Q4OS Notice:</strong> The default Q4OS edition (<strong>Trinity / TDE</strong>) already works out of the box with its built-in <code>kxkb</code> switcher. Due to TDE's architecture (<code>kxkb</code> conflict, Qt3 compatibility, XEmbed tray), external IME scripts (<code>fcitx5</code>, <code>ibus</code>, <code>kime</code>) may not work properly or hide the tray icon. <strong>Trinity (TDE) users are recommended to keep the built-in <code>kxkb</code></strong>; use this script only on the <strong>Plasma (KDE)</strong> edition."
+        }
+      },
       lite: { label: "Linux Lite", status: "beta", script: "linux-lite" },
       deepin: { label: "deepin", status: "beta", script: "deepin" },
       pikaos: { label: "PikaOS", status: "beta", script: "pikaos" },

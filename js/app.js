@@ -561,6 +561,19 @@ function generateScript() {
   const badgeText = t.badges[ed.status] || t.badges.verified;
   badgesEl.innerHTML = `<span class="badge ${badgeCls}">${badgeText}</span>`;
 
+  // 배포판/에디션별 안내 문구
+  const editionNoticeBox = document.getElementById("editionNoticeBox");
+  if (editionNoticeBox) {
+    const noticeText = ed.notice && (ed.notice[currentLang] || ed.notice.ko);
+    if (noticeText) {
+      editionNoticeBox.innerHTML = noticeText;
+      editionNoticeBox.style.display = "block";
+    } else {
+      editionNoticeBox.innerHTML = "";
+      editionNoticeBox.style.display = "none";
+    }
+  }
+
   // 정보 그리드
   scriptInfo.innerHTML = `
     <div class="info-item"><span class="info-label">${t.infoLabels.distro}</span><span class="info-value">${tLabel(currentDistro.name)}</span></div>

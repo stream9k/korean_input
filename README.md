@@ -73,6 +73,7 @@ wget -qO- https://raw.githubusercontent.com/stream9k/korean_input/main/install.s
 <summary>📂 전체 지원 배포판 및 198개 스크립트 목록 펼치기</summary>
 
 * **Debian / Ubuntu 계열 (75개)**: Mint, LMDE, Ubuntu, Kubuntu, Debian, Pop!_OS, Zorin OS, elementary OS, Sparky, Bodhi, Peppermint, Voyager, BunsenLabs, MX Linux, Kali, Parrot, Q4OS 등
+  * *참고(Q4OS)*: 기본 **Trinity(TDE)** 에디션은 자체 `kxkb` 한글 입력이 바로 작동하므로 스크립트 없이 기본 사용을 권장하며, **Plasma(KDE)** 에디션에서만 스크립트를 사용하세요.
 * **Arch 계열 (41개)**: Arch Linux, EndeavourOS, Garuda, Manjaro, CachyOS, Mabox, Artix, BigLinux, Archcraft 등
 * **Fedora 계열 (17개)**: Fedora Workstation(GNOME), KDE Spin, Xfce, Nobara, Ultramarine, Qubes OS(TemplateVM) 등
 * **불변(Immutable) OS 계열 (9개)**: Bazzite, Fedora Silverblue/Kinoite, SteamOS 3.x, Vanilla OS 등
