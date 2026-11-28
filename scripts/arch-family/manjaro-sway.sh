@@ -114,7 +114,7 @@ proc_kill() {
 }
 
 detect_desktop() {
-  local _u="$1" _uid _d _env_out _sid
+  local _u="$1" _uid _d _ds="" _env_out _sid _wm
   _d="${XDG_CURRENT_DESKTOP:-}"
   [[ -n "$_d" ]] && { echo "$_d"; return; }
   _uid=$(id -u "$_u" 2>/dev/null || echo "")
@@ -122,8 +122,10 @@ detect_desktop() {
     _env_out=$(run_as_user_sh "$_u" 'systemctl --user show-environment 2>/dev/null' || true)
     _d=$(printf '%s\n' "$_env_out" | sed -n 's/^XDG_CURRENT_DESKTOP=//p' | head -n 1 || true)
     [[ -n "$_d" ]] && { echo "$_d"; return; }
-    _d=$(printf '%s\n' "$_env_out" | sed -n 's/^DESKTOP_SESSION=//p' | head -n 1 || true)
-    [[ -n "$_d" ]] && { echo "$_d"; return; }
+    _ds=$(printf '%s\n' "$_env_out" | sed -n 's/^DESKTOP_SESSION=//p' | head -n 1 || true)
+    if [[ -n "$_ds" && ! "$_ds" =~ ^(lightdm-xsession|default|xinitrc|xsession)$ ]]; then
+      echo "$_ds"; return
+    fi
   fi
   if command -v loginctl >/dev/null 2>&1; then
     for _sid in $(loginctl list-sessions --no-legend 2>/dev/null | awk -v u="$_u" '$3==u {print $1}' || true); do
@@ -131,7 +133,17 @@ detect_desktop() {
       [[ -n "$_d" ]] && { echo "$_d"; return; }
     done
   fi
-  _d=$(run_as_user_sh "$_u" 'printf "%s\n" "${XDG_CURRENT_DESKTOP:-${DESKTOP_SESSION:-}}"' 2>/dev/null | head -n 1 || true)
+  _d=$(run_as_user_sh "$_u" 'printf "%s\n" "${XDG_CURRENT_DESKTOP:-}"' 2>/dev/null | head -n 1 || true)
+  [[ -n "$_d" ]] && { echo "$_d"; return; }
+  if [[ -n "$_uid" ]] && command -v pgrep >/dev/null 2>&1; then
+    for _wm in openbox bspwm i3 sway Hyprland; do
+      if pgrep -u "$_uid" -x "$_wm" >/dev/null 2>&1; then
+        echo "$_wm"; return
+      fi
+    done
+  fi
+  [[ -n "$_ds" ]] && { echo "$_ds"; return; }
+  _d=$(run_as_user_sh "$_u" 'printf "%s\n" "${DESKTOP_SESSION:-}"' 2>/dev/null | head -n 1 || true)
   [[ -n "$_d" ]] && { echo "$_d"; return; }
   echo "unknown"
 }

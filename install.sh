@@ -150,7 +150,7 @@ proc_kill() {
 }
 
 detect_desktop() {
-  local user="$1" uid d env_out sid
+  local user="$1" uid d ds="" env_out sid wm
   d="${XDG_CURRENT_DESKTOP:-}"
   [[ -n "$d" ]] && { echo "$d"; return; }
   uid=$(id -u "$user" 2>/dev/null || echo "")
@@ -158,8 +158,10 @@ detect_desktop() {
     env_out=$(run_as_user_sh "$user" 'systemctl --user show-environment 2>/dev/null' || true)
     d=$(printf '%s\n' "$env_out" | sed -n 's/^XDG_CURRENT_DESKTOP=//p' | head -n 1 || true)
     [[ -n "$d" ]] && { echo "$d"; return; }
-    d=$(printf '%s\n' "$env_out" | sed -n 's/^DESKTOP_SESSION=//p' | head -n 1 || true)
-    [[ -n "$d" ]] && { echo "$d"; return; }
+    ds=$(printf '%s\n' "$env_out" | sed -n 's/^DESKTOP_SESSION=//p' | head -n 1 || true)
+    if [[ -n "$ds" && ! "$ds" =~ ^(lightdm-xsession|default|xinitrc|xsession)$ ]]; then
+      echo "$ds"; return
+    fi
   fi
   if command -v loginctl >/dev/null 2>&1; then
     for sid in $(loginctl list-sessions --no-legend 2>/dev/null | awk -v u="$user" '$3==u {print $1}' || true); do
@@ -167,7 +169,17 @@ detect_desktop() {
       [[ -n "$d" ]] && { echo "$d"; return; }
     done
   fi
-  d=$(run_as_user_sh "$user" 'printf "%s\n" "${XDG_CURRENT_DESKTOP:-${DESKTOP_SESSION:-}}"' 2>/dev/null | head -n 1 || true)
+  d=$(run_as_user_sh "$user" 'printf "%s\n" "${XDG_CURRENT_DESKTOP:-}"' 2>/dev/null | head -n 1 || true)
+  [[ -n "$d" ]] && { echo "$d"; return; }
+  if [[ -n "$uid" ]] && command -v pgrep >/dev/null 2>&1; then
+    for wm in openbox bspwm i3 sway Hyprland; do
+      if pgrep -u "$uid" -x "$wm" >/dev/null 2>&1; then
+        echo "$wm"; return
+      fi
+    done
+  fi
+  [[ -n "$ds" ]] && { echo "$ds"; return; }
+  d=$(run_as_user_sh "$user" 'printf "%s\n" "${DESKTOP_SESSION:-}"' 2>/dev/null | head -n 1 || true)
   [[ -n "$d" ]] && { echo "$d"; return; }
   echo "unknown"
 }
@@ -2199,7 +2211,7 @@ main() {
         fcitx5 fcitx5-hangul fcitx5-config-qt fcitx5-configtool \
         fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 \
         fcitx5-frontend-qt5 fcitx5-frontend-qt6 \
-        fonts-noto-cjk
+        im-config fonts-noto-cjk
       ok "$(msg "패키지 설치 완료" "Packages installed")"
       disable_conflicting_imes "fcitx5" "$TARGET_USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP"
 
