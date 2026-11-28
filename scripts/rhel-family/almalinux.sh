@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.2"
+SCRIPT_VERSION="1.6.3"
 LOG_FILE="/var/log/install-hangul-almalinux.log"
 
 LOG_ENABLED=false

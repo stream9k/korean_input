@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.2"
+SCRIPT_VERSION="1.6.3"
 LOG_FILE="/var/log/install-hangul-q4os.log"
 BACKUP_DIR="/root/hangul-backup-$(date +%Y%m%d-%H%M%S)"
 

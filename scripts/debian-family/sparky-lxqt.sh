@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.2"
+SCRIPT_VERSION="1.6.3"
 LOG_FILE="/var/log/install-hangul-sparky-lxqt.log"
 BACKUP_DIR="/root/hangul-backup-$(date +%Y%m%d-%H%M%S)"
 
