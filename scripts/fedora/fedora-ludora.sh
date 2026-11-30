@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-fedora-ludora.log"
 
 LOG_ENABLED=false
@@ -658,9 +658,57 @@ is_kde6_wayland() {
   fi
 }
 
+is_cutefish_wayland() {
+  local _session="$1" _desk="${2:-${DESKTOP:-}}"
+  if [[ "$_session" != "wayland" ]]; then
+    echo "false"
+    return
+  fi
+  if [[ "${_desk,,}" == *"cutefish"* ]] || [[ "${XDG_CURRENT_DESKTOP:-}" =~ [Cc][Uu][Tt][Ee][Ff][Ii][Ss][Hh] ]]; then
+    echo "true"
+  elif [[ -z "$_desk" || "$_desk" == "unknown" ]] && command -v cutefish-compositor >/dev/null 2>&1; then
+    echo "true"
+  else
+    echo "false"
+  fi
+}
+
+cleanup_cutefish_fcitx5_autostart() {
+  local _user="$1" _home="$2" _uid="$3" _gid="$4"
+  local _adir="$_home/.config/autostart"
+  local _adisabled="$_home/.config/autostart-disabled"
+  if [[ -f "$_adir/fcitx5.desktop" ]]; then
+    mkdir -p "$_adisabled"
+    mv -f "$_adir/fcitx5.desktop" "$_adisabled/fcitx5.desktop"
+    chown "$_uid:$_gid" "$_adisabled" "$_adisabled/fcitx5.desktop" 2>/dev/null || true
+  fi
+  local _sys_desk
+  for _sys_desk in org.fcitx.Fcitx5.desktop fcitx5.desktop fcitx5-autostart.desktop; do
+    if [[ -f "/etc/xdg/autostart/$_sys_desk" ]]; then
+      mkdir -p "$_adir"
+      cat > "$_adir/$_sys_desk" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Disabled Duplicate Fcitx5 Autostart
+Hidden=true
+X-GNOME-Autostart-enabled=false
+EOF
+      chown "$_uid:$_gid" "$_adir" "$_adir/$_sys_desk" 2>/dev/null || true
+    fi
+  done
+  if [[ -n "$_user" ]] && command -v systemctl >/dev/null 2>&1; then
+    run_as_user_sh "$_user" 'systemctl --user disable fcitx5 2>/dev/null || true; systemctl --user daemon-reload 2>/dev/null || true' || true
+  fi
+  ok "Cutefish Wayland 감지: cutefish-compositor가 fcitx5를 직접 관리하므로 별도 autostart 등록을 생략하고 중복 자동시작을 정리했습니다"
+}
+
 write_fcitx5_env() {
   local _kde6_wl="$1" _home="$2" _uid="$3" _gid="$4"
   local _write_etc="$5" _write_envd="$6" _x11_profile="${7:-}" _allow_pending="${8:-false}" _include_im="${9:-false}"
+  local _cutefish_wl="${10:-}"
+  if [[ -z "$_cutefish_wl" ]]; then
+    _cutefish_wl=$(is_cutefish_wayland "${SESSION_TYPE:-}" "${DESKTOP:-}")
+  fi
   local _use_kde6_wl="false"
   if [[ "$_kde6_wl" == "true" ]]; then
     if [[ "$_allow_pending" == "true" ]] || \
@@ -669,16 +717,24 @@ write_fcitx5_env() {
     fi
   fi
 
-  if [[ "$_use_kde6_wl" == "true" ]]; then
+  if [[ "$_use_kde6_wl" == "true" || "$_cutefish_wl" == "true" ]]; then
     if [[ "$_write_envd" == "true" ]]; then
       local _env_file="$_home/.config/environment.d/fcitx5.conf"
       mkdir -p "$(dirname "$_env_file")"
-      cat > "$_env_file" <<'EOF'
+      if [[ "$_use_kde6_wl" == "true" ]]; then
+        cat > "$_env_file" <<'EOF'
 # KDE Plasma 6 Wayland: use KWin Virtual Keyboard (text-input-v3)
 # Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Plasma 6 Wayland
 QT_IM_MODULES="wayland;fcitx"
 XMODIFIERS=@im=fcitx
 EOF
+      else
+        cat > "$_env_file" <<'EOF'
+# Cutefish Wayland: cutefish-compositor manages fcitx5 natively (zwp_input_method_v2)
+# Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Cutefish Wayland
+XMODIFIERS=@im=fcitx
+EOF
+      fi
       chown -R "$_uid:$_gid" "$(dirname "$_env_file")"
     fi
     if [[ "$_write_etc" == "true" ]]; then
@@ -787,6 +843,8 @@ append_kde_cfg_line() {
   fi
   if [[ "$_kde6_wl" == "true" ]]; then
     _out=$(printf '%s\n   - KDE Plasma 6 Wayland 안전 환경변수: %s/.config/environment.d/fcitx5.conf (QT_IM_MODULES="wayland;fcitx", XMODIFIERS=@im=fcitx)' "$_out" "$_home")
+  elif [[ "$(is_cutefish_wayland "${SESSION_TYPE:-}" "${DESKTOP:-}")" == "true" ]]; then
+    _out=$(printf '%s\n   - Cutefish Wayland 안전 모드: cutefish-compositor가 fcitx5를 직접 관리하므로 별도 autostart/im-config 중복 실행 방지 및 XMODIFIERS=@im=fcitx만 적용' "$_out")
   fi
   printf '%s' "$_out"
 }
@@ -1093,10 +1151,16 @@ SkipFirst=False
 0=Hangul
 1=Control+space
 EOF
-  # 환경변수 (KDE6 Wayland 안전 모드 또는 environment.d + /etc/environment + ~/.bash_profile / ~/.profile)
+  # 환경변수 (KDE6/Cutefish Wayland 안전 모드 또는 environment.d + /etc/environment + ~/.bash_profile / ~/.profile)
+  local _cutefish_wayland
+  _cutefish_wayland=$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")
   if [[ "$_kde6_wayland" == "true" ]]; then
     write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xprofile" "false"
     chown -R "$TARGET_UID:$TARGET_GID" "$FCITX5_DIR"
+  elif [[ "$_cutefish_wayland" == "true" ]]; then
+    write_fcitx5_env "false" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xprofile" "false" "false" "true"
+    chown -R "$TARGET_UID:$TARGET_GID" "$FCITX5_DIR"
+    cleanup_cutefish_fcitx5_autostart "$USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
   else
     write_fcitx5_env "false" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "" "false" "false"
     local PROFILE_FILE="$TARGET_HOME/.bash_profile"

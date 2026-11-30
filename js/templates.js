@@ -986,9 +986,57 @@ is_kde6_wayland() {
   fi
 }
 
+is_cutefish_wayland() {
+  local _session="$1" _desk="\${2:-\${DESKTOP:-}}"
+  if [[ "$_session" != "wayland" ]]; then
+    echo "false"
+    return
+  fi
+  if [[ "\${_desk,,}" == *"cutefish"* ]] || [[ "\${XDG_CURRENT_DESKTOP:-}" =~ [Cc][Uu][Tt][Ee][Ff][Ii][Ss][Hh] ]]; then
+    echo "true"
+  elif [[ -z "$_desk" || "$_desk" == "unknown" ]] && command -v cutefish-compositor >/dev/null 2>&1; then
+    echo "true"
+  else
+    echo "false"
+  fi
+}
+
+cleanup_cutefish_fcitx5_autostart() {
+  local _user="$1" _home="$2" _uid="$3" _gid="$4"
+  local _adir="$_home/.config/autostart"
+  local _adisabled="$_home/.config/autostart-disabled"
+  if [[ -f "$_adir/fcitx5.desktop" ]]; then
+    mkdir -p "$_adisabled"
+    mv -f "$_adir/fcitx5.desktop" "$_adisabled/fcitx5.desktop"
+    chown "$_uid:$_gid" "$_adisabled" "$_adisabled/fcitx5.desktop" 2>/dev/null || true
+  fi
+  local _sys_desk
+  for _sys_desk in org.fcitx.Fcitx5.desktop fcitx5.desktop fcitx5-autostart.desktop; do
+    if [[ -f "/etc/xdg/autostart/$_sys_desk" ]]; then
+      mkdir -p "$_adir"
+      cat > "$_adir/$_sys_desk" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Disabled Duplicate Fcitx5 Autostart
+Hidden=true
+X-GNOME-Autostart-enabled=false
+EOF
+      chown "$_uid:$_gid" "$_adir" "$_adir/$_sys_desk" 2>/dev/null || true
+    fi
+  done
+  if [[ -n "$_user" ]] && command -v systemctl >/dev/null 2>&1; then
+    run_as_user_sh "$_user" 'systemctl --user disable fcitx5 2>/dev/null || true; systemctl --user daemon-reload 2>/dev/null || true' || true
+  fi
+  ok "Cutefish Wayland 감지: cutefish-compositor가 fcitx5를 직접 관리하므로 별도 autostart 등록을 생략하고 중복 자동시작을 정리했습니다"
+}
+
 write_fcitx5_env() {
   local _kde6_wl="$1" _home="$2" _uid="$3" _gid="$4"
   local _write_etc="$5" _write_envd="$6" _x11_profile="\${7:-}" _allow_pending="\${8:-false}" _include_im="\${9:-false}"
+  local _cutefish_wl="\${10:-}"
+  if [[ -z "$_cutefish_wl" ]]; then
+    _cutefish_wl=$(is_cutefish_wayland "\${SESSION_TYPE:-}" "\${DESKTOP:-}")
+  fi
   local _use_kde6_wl="false"
   if [[ "$_kde6_wl" == "true" ]]; then
     if [[ "$_allow_pending" == "true" ]] || \\
@@ -997,16 +1045,24 @@ write_fcitx5_env() {
     fi
   fi
 
-  if [[ "$_use_kde6_wl" == "true" ]]; then
+  if [[ "$_use_kde6_wl" == "true" || "$_cutefish_wl" == "true" ]]; then
     if [[ "$_write_envd" == "true" ]]; then
       local _env_file="$_home/.config/environment.d/fcitx5.conf"
       mkdir -p "$(dirname "$_env_file")"
-      cat > "$_env_file" <<'EOF'
+      if [[ "$_use_kde6_wl" == "true" ]]; then
+        cat > "$_env_file" <<'EOF'
 # KDE Plasma 6 Wayland: use KWin Virtual Keyboard (text-input-v3)
 # Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Plasma 6 Wayland
 QT_IM_MODULES="wayland;fcitx"
 XMODIFIERS=@im=fcitx
 EOF
+      else
+        cat > "$_env_file" <<'EOF'
+# Cutefish Wayland: cutefish-compositor manages fcitx5 natively (zwp_input_method_v2)
+# Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Cutefish Wayland
+XMODIFIERS=@im=fcitx
+EOF
+      fi
       chown -R "$_uid:$_gid" "$(dirname "$_env_file")"
     fi
     if [[ "$_write_etc" == "true" ]]; then
@@ -1115,6 +1171,8 @@ append_kde_cfg_line() {
   fi
   if [[ "$_kde6_wl" == "true" ]]; then
     _out=$(printf '%s\\n   - KDE Plasma 6 Wayland 안전 환경변수: %s/.config/environment.d/fcitx5.conf (QT_IM_MODULES="wayland;fcitx", XMODIFIERS=@im=fcitx)' "$_out" "$_home")
+  elif [[ "$(is_cutefish_wayland "\${SESSION_TYPE:-}" "\${DESKTOP:-}")" == "true" ]]; then
+    _out=$(printf '%s\\n   - Cutefish Wayland 안전 모드: cutefish-compositor가 fcitx5를 직접 관리하므로 별도 autostart/im-config 중복 실행 방지 및 XMODIFIERS=@im=fcitx만 적용' "$_out")
   fi
   printf '%s' "$_out"
 }
@@ -2113,7 +2171,7 @@ const SCRIPT_TEMPLATES = {
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 BACKUP_DIR="/root/hangul-backup-$(date +%Y%m%d-%H%M%S)"
 ${PREFLIGHT_COMMON_BASH}
@@ -2186,9 +2244,17 @@ main() {
   disable_conflicting_imes "fcitx5" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
 
   # 3. 입력 프레임워크 전환
-  log "[3/7] 입력 프레임워크를 fcitx5로 설정 (im-config)..."
-  run_as_user_sh "$USER" "im-config -n fcitx5" 2>/dev/null || warn "im-config 실패 (수동 실행 필요)"
-  ok "프레임워크 설정 완료"
+  local _cutefish_wayland
+  _cutefish_wayland=$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")
+  if [[ "$_cutefish_wayland" == "true" ]]; then
+    log "[3/7] Cutefish Wayland 감지: im-config 중복 실행 방지 (im-config -n none)..."
+    run_as_user_sh "$USER" "im-config -n none" 2>/dev/null || true
+    ok "Cutefish Wayland im-config 정리 완료"
+  else
+    log "[3/7] 입력 프레임워크를 fcitx5로 설정 (im-config)..."
+    run_as_user_sh "$USER" "im-config -n fcitx5" 2>/dev/null || warn "im-config 실패 (수동 실행 필요)"
+    ok "프레임워크 설정 완료"
+  fi
 
   # 4. Fcitx5 프로필/핫키
   log "[4/7] Fcitx5 프로필·핫키 구성..."
@@ -2310,9 +2376,12 @@ EOF
 
   # 7. 자동시작
   log "[7/7] 자동시작 등록..."
-  local ADIR="$TARGET_HOME/.config/autostart"
-  mkdir -p "$ADIR"
-  cat > "$ADIR/fcitx5.desktop" <<'EOF'
+  if [[ "$_cutefish_wayland" == "true" ]]; then
+    cleanup_cutefish_fcitx5_autostart "$USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
+  else
+    local ADIR="$TARGET_HOME/.config/autostart"
+    mkdir -p "$ADIR"
+    cat > "$ADIR/fcitx5.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Fcitx 5
@@ -2321,9 +2390,10 @@ X-GNOME-Autostart-enabled=true
 Hidden=false
 NoDisplay=false
 EOF
-  chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
-  ok "자동시작 등록"
+    chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
+    ok "자동시작 등록"
 ${WM_IME_AUTOSTART_SNIPPET("fcitx5", "fcitx5 -d")}
+  fi
 ${KDE_VIRTUAL_KEYBOARD_SNIPPET(params.editionKey.includes("kde"))}
 ${POST_LOGIN_GUIDE_SNIPPET(params.distroName, params.editionKey.includes("kde"))}
   echo
@@ -2345,7 +2415,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2477,10 +2547,16 @@ SkipFirst=False
 0=Hangul
 1=Control+space
 EOF
-  # 환경변수 (KDE6 Wayland 안전 모드 또는 environment.d + /etc/environment + ~/.bash_profile / ~/.profile)
+  # 환경변수 (KDE6/Cutefish Wayland 안전 모드 또는 environment.d + /etc/environment + ~/.bash_profile / ~/.profile)
+  local _cutefish_wayland
+  _cutefish_wayland=$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")
   if [[ "$_kde6_wayland" == "true" ]]; then
     write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xprofile" "false"
     chown -R "$TARGET_UID:$TARGET_GID" "$FCITX5_DIR"
+  elif [[ "$_cutefish_wayland" == "true" ]]; then
+    write_fcitx5_env "false" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xprofile" "false" "false" "true"
+    chown -R "$TARGET_UID:$TARGET_GID" "$FCITX5_DIR"
+    cleanup_cutefish_fcitx5_autostart "$USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
   else
     write_fcitx5_env "false" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "" "false" "false"
     local PROFILE_FILE="$TARGET_HOME/.bash_profile"
@@ -2528,7 +2604,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2667,9 +2743,14 @@ EOF
 
   # 4. 자동시작 (systemd user 또는 데스크톱 autostart)
   log "[4/5] 자동시작 등록..."
-  local ADIR="$TARGET_HOME/.config/autostart"
-  mkdir -p "$ADIR"
-  cat > "$ADIR/fcitx5.desktop" <<'EOF'
+  local _cutefish_wayland
+  _cutefish_wayland=$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")
+  if [[ "$_cutefish_wayland" == "true" ]]; then
+    cleanup_cutefish_fcitx5_autostart "$USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
+  else
+    local ADIR="$TARGET_HOME/.config/autostart"
+    mkdir -p "$ADIR"
+    cat > "$ADIR/fcitx5.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Fcitx 5
@@ -2678,14 +2759,15 @@ X-GNOME-Autostart-enabled=true
 Hidden=false
 NoDisplay=false
 EOF
-  chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
+    chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
 
-  # systemd user 서비스도 활성화 (Wayland 세션용)
-  run_as_user_sh "$USER" "systemctl --user enable fcitx5 2>/dev/null || true" || true
+    # systemd user 서비스도 활성화 (Wayland 세션용)
+    run_as_user_sh "$USER" "systemctl --user enable fcitx5 2>/dev/null || true" || true
 
-  # Openbox/bspwm/Sway/i3/Hyprland 등 XDG autostart 미지원 WM/컴포지터 대응
+    # Openbox/bspwm/Sway/i3/Hyprland 등 XDG autostart 미지원 WM/컴포지터 대응
 ${WM_IME_AUTOSTART_SNIPPET("fcitx5", "fcitx5 -d")}
-  ok "자동시작 등록"
+    ok "자동시작 등록"
+  fi
 
   # 5. KDE Plasma 가상 키보드 자동 설정 및 데스크톱별 안내
   log "[5/5] 데스크톱별 마무리..."
@@ -2716,7 +2798,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2870,11 +2952,16 @@ SkipFirst=False
 1=Control+space
 EOF
   # 환경변수 및 자동시작
-  local _o_pending="false"
+  local _o_pending="false" _cutefish_wayland
   [[ "$_is_transactional" == "true" ]] && _o_pending="true"
+  _cutefish_wayland=$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")
   if [[ "$_kde6_wayland" == "true" ]]; then
     write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xprofile" "$_o_pending" "false"
     chown -R "$TARGET_UID:$TARGET_GID" "$FCITX5_DIR"
+  elif [[ "$_cutefish_wayland" == "true" ]]; then
+    write_fcitx5_env "false" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xprofile" "$_o_pending" "false" "true"
+    chown -R "$TARGET_UID:$TARGET_GID" "$FCITX5_DIR"
+    cleanup_cutefish_fcitx5_autostart "$USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
   else
     write_fcitx5_env "false" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "" "$_o_pending" "true"
     local PROFILE_FILE="$TARGET_HOME/.profile"
@@ -3020,7 +3107,7 @@ ${waylandFrontendLine}
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3124,12 +3211,13 @@ main() {
     )
   fi
 
-  local _fcitx5_family _ow_note _kde_will _kde6_wayland
+  local _fcitx5_family _ow_note _kde_will _kde6_wayland _cutefish_wayland
   local _pkg_summary="" _cfg_summary="" _extra_warn="" _need_reboot=false
   _fcitx5_family=$(detect_fcitx5_family "$_os_id" "$_os_like")
   _ow_note=$(fcitx5_overwrite_note "$TARGET_HOME")
   _kde_will=$(will_configure_kde "false" "$TARGET_HOME" "$DESKTOP")
   _kde6_wayland=$(is_kde6_wayland "$_kde_will" "$SESSION_TYPE" "$DESKTOP")
+  _cutefish_wayland=$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")
 
   case "$_fcitx5_family" in
     debian)
@@ -3316,7 +3404,11 @@ main() {
   case "$_fcitx5_family" in
     debian)
       if command -v im-config >/dev/null 2>&1; then
-        run_as_user_sh "$USER" "im-config -n fcitx5" 2>/dev/null || warn "im-config 실패 (수동 실행 필요)"
+        if [[ "$_cutefish_wayland" == "true" ]]; then
+          run_as_user_sh "$USER" "im-config -n none" 2>/dev/null || true
+        else
+          run_as_user_sh "$USER" "im-config -n fcitx5" 2>/dev/null || warn "im-config 실패 (수동 실행 필요)"
+        fi
       fi
       ;;
     fedora|rhel|opensuse|opensuse-transactional)
@@ -3449,6 +3541,8 @@ EOF
       [[ "$_fcitx5_family" == "opensuse" || "$_fcitx5_family" == "opensuse-transactional" ]] && _is_suse_im="true"
       if [[ "$_kde6_wayland" == "true" ]]; then
         write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xprofile" "$_allow_pending" "false"
+      elif [[ "$_cutefish_wayland" == "true" ]]; then
+        write_fcitx5_env "false" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xprofile" "$_allow_pending" "false" "true"
       else
         write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "" "$_allow_pending" "$_is_suse_im"
         local PROFILE_FILE="$TARGET_HOME/.bash_profile"
@@ -3486,10 +3580,13 @@ EOF
 
   # 5. 자동시작 등록 및 KDE / 첫 로그인 안내 마무리
   log "[5/5] 자동시작 등록 및 마무리..."
-  if [[ ( "$_fcitx5_family" == "opensuse" || "$_fcitx5_family" == "opensuse-transactional" ) && "$_kde6_wayland" != "true" ]]; then
-    local ADIR="$TARGET_HOME/.config/autostart"
-    mkdir -p "$ADIR"
-    cat > "$ADIR/org.fcitx.Fcitx5.desktop" <<'EOF'
+  if [[ "$_cutefish_wayland" == "true" ]]; then
+    cleanup_cutefish_fcitx5_autostart "$USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
+  else
+    if [[ ( "$_fcitx5_family" == "opensuse" || "$_fcitx5_family" == "opensuse-transactional" ) && "$_kde6_wayland" != "true" ]]; then
+      local ADIR="$TARGET_HOME/.config/autostart"
+      mkdir -p "$ADIR"
+      cat > "$ADIR/org.fcitx.Fcitx5.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Fcitx 5
@@ -3498,31 +3595,32 @@ X-GNOME-Autostart-enabled=true
 Hidden=false
 NoDisplay=false
 EOF
-    chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
-    if command -v systemctl >/dev/null 2>&1 && [[ -S "/run/user/$TARGET_UID/bus" ]]; then
-      run_as_user_sh "$USER" 'systemctl --user daemon-reload 2>/dev/null || true' || true
+      chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
+      if command -v systemctl >/dev/null 2>&1 && [[ -S "/run/user/$TARGET_UID/bus" ]]; then
+        run_as_user_sh "$USER" 'systemctl --user daemon-reload 2>/dev/null || true' || true
+      fi
+      ok "자동시작 등록"
+    elif [[ "$_fcitx5_family" == "debian" || "$_fcitx5_family" == "vanilla" || "$_fcitx5_family" == "arch" || "$_fcitx5_family" == "steamos" || "$_fcitx5_family" == "kaos" ]] || \\
+       { [[ "$_kde6_wayland" != "true" && ! -f /etc/xdg/autostart/org.fcitx.Fcitx5.desktop && ! -f /etc/xdg/autostart/fcitx5-wayland-launcher.desktop ]]; }; then
+      local ADIR="$TARGET_HOME/.config/autostart"
+      mkdir -p "$ADIR"
+      cat > "$ADIR/fcitx5.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Fcitx 5
+Exec=fcitx5 -d
+X-GNOME-Autostart-enabled=true
+Hidden=false
+NoDisplay=false
+EOF
+      chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
+      ok "자동시작 등록"
     fi
-    ok "자동시작 등록"
-  elif [[ "$_fcitx5_family" == "debian" || "$_fcitx5_family" == "vanilla" || "$_fcitx5_family" == "arch" || "$_fcitx5_family" == "steamos" || "$_fcitx5_family" == "kaos" ]] || \\
-     { [[ "$_kde6_wayland" != "true" && ! -f /etc/xdg/autostart/org.fcitx.Fcitx5.desktop && ! -f /etc/xdg/autostart/fcitx5-wayland-launcher.desktop ]]; }; then
-    local ADIR="$TARGET_HOME/.config/autostart"
-    mkdir -p "$ADIR"
-    cat > "$ADIR/fcitx5.desktop" <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=Fcitx 5
-Exec=fcitx5 -d
-X-GNOME-Autostart-enabled=true
-Hidden=false
-NoDisplay=false
-EOF
-    chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
-    ok "자동시작 등록"
-  fi
-  if [[ "$_fcitx5_family" == "arch" ]]; then
-    run_as_user_sh "$USER" "systemctl --user enable fcitx5 2>/dev/null || true" || true
-  fi
+    if [[ "$_fcitx5_family" == "arch" ]]; then
+      run_as_user_sh "$USER" "systemctl --user enable fcitx5 2>/dev/null || true" || true
+    fi
 ${WM_IME_AUTOSTART_SNIPPET("fcitx5", "fcitx5 -d")}
+  fi
 ${KDE_VIRTUAL_KEYBOARD_SNIPPET(false)}
 ${FCITX5_POST_LOGIN_GUIDE_SNIPPET(params.distroName, params.scriptId)}
   echo
@@ -3548,7 +3646,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-ibus-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3686,6 +3784,14 @@ main() {
       _extra_warn="\${_extra_warn}\\n\${_kde_warn}"
     else
       _extra_warn="$_kde_warn"
+    fi
+  fi
+  if [[ "$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")" == "true" ]]; then
+    local _cf_warn=" ⚠️  참고: Cutefish Wayland 컴포지터(cutefish-compositor)는 fcitx5를 기본 내장 관리하고 GTK_IM_MODULE/QT_IM_MODULE을 해제하므로 fcitx5 사용을 권장합니다."
+    if [[ -n "$_extra_warn" ]]; then
+      _extra_warn="\${_extra_warn}\\n\${_cf_warn}"
+    else
+      _extra_warn="$_cf_warn"
     fi
   fi
 
@@ -3954,7 +4060,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-kime-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -4735,6 +4841,10 @@ main() {
     local _gnome_warn=" ⚠️  참고: GNOME Wayland(Mutter)는 zwp_input_method_v2를 지원하지 않아 Wayland 네이티브/샌드박스 앱에서 kime 동작이 제한될 수 있습니다 (GTK/Qt IM 모듈 앱은 정상 동작, 참고: https://github.com/Riey/kime/issues/422)."
     _extra_warn="\${_extra_warn}\\n\${_gnome_warn}"
   fi
+  if [[ "$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")" == "true" ]]; then
+    local _cf_kime_warn=" ⚠️  참고: Cutefish Wayland 컴포지터(cutefish-compositor)는 fcitx5를 기본 내장 관리하고 GTK_IM_MODULE/QT_IM_MODULE을 해제하므로 fcitx5 사용을 권장합니다."
+    _extra_warn="\${_extra_warn}\\n\${_cf_kime_warn}"
+  fi
 
   confirm_before_changes \\
     "${params.distroName} ${params.editionLabel} (kime)" \\
@@ -5122,7 +5232,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5274,7 +5384,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5451,7 +5561,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5587,7 +5697,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5752,7 +5862,7 @@ main "$@"
 
 set -eu
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_SH}
 require_root() { [ "$(id -u)" -eq 0 ] || err "root 권한 필요: sudo sh $0"; }
@@ -5899,7 +6009,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6064,7 +6174,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6231,7 +6341,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6416,7 +6526,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6584,7 +6694,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6749,7 +6859,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6915,7 +7025,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }

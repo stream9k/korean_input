@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
-# Linux Korean Input Method (fcitx5-hangul / ibus-hangul) Auto-Detect Installer
+# Linux Korean Input Method (fcitx5-hangul / ibus-hangul / kime) Auto-Detect Installer
 # Supports 18 distro families with automatic KO/EN terminal output & Noto CJK Korean font install.
 # Usage (no git / chmod required):
 #   curl -fsSL https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash
 #   or wget: wget -qO- https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash
-#   or local: sudo bash install.sh [--lang=ko|--lang=en] [--ibus|--fcitx5|--ime=ibus|fcitx5] [-y|--yes]
+#   or local: sudo bash install.sh [--lang=ko|--lang=en] [--ibus|--fcitx5|--kime|--ime=ibus|fcitx5|kime] [-y|--yes]
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.6.3"
+SCRIPT_VERSION="1.7.1"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
 CLI_IME=""
 RECOMMENDED_IME=""
 SELECTED_IME=""
-CAN_SWITCH_IME="false"
+CAN_USE_FCITX5="false"
+CAN_USE_IBUS="false"
+CAN_USE_KIME="false"
 
 IS_KO=false
 if [[ "${LC_ALL:-${LANG:-}}" == ko* ]]; then
@@ -27,8 +29,9 @@ for arg in "$@"; do
     --lang=en) IS_KO=false ;;
     --ibus|--ime=ibus) CLI_IME="ibus" ;;
     --fcitx5|--ime=fcitx5) CLI_IME="fcitx5" ;;
+    --kime|--ime=kime) CLI_IME="kime" ;;
     --ime=*)
-      echo "❌ $( [[ "$IS_KO" == "true" ]] && echo "지원하지 않는 --ime 값입니다: ${arg#--ime=} (ibus 또는 fcitx5만 지원)" || echo "Unsupported --ime value: ${arg#--ime=} (use ibus or fcitx5)" )" >&2
+      echo "❌ $( [[ "$IS_KO" == "true" ]] && echo "지원하지 않는 --ime 값입니다: ${arg#--ime=} (ibus, fcitx5 또는 kime만 지원)" || echo "Unsupported --ime value: ${arg#--ime=} (use ibus, fcitx5, or kime)" )" >&2
       exit 1
       ;;
     -y|--yes) AUTO_YES=true ;;
@@ -382,26 +385,102 @@ print_preflight_summary_and_confirm() {
     fi
 
     local ime_display=""
+    local alt_imes=()
     if [[ "$SELECTED_IME" == "ibus" ]]; then
       if [[ "$RECOMMENDED_IME" == "ibus" ]]; then
-        ime_display=$(msg "ibus-hangul (RHEL 계열 권장)" "ibus-hangul (recommended for RHEL)")
+        if [[ "$CAN_USE_KIME" == "true" ]]; then
+          ime_display=$(msg "ibus-hangul (RHEL 계열 권장 / kime 변경 가능)" "ibus-hangul (recommended for RHEL / switchable to kime)")
+        else
+          ime_display=$(msg "ibus-hangul (RHEL 계열 권장)" "ibus-hangul (recommended for RHEL)")
+        fi
       else
         ime_display=$(msg "ibus-hangul (사용자 선택 / 기본 권장: fcitx5-hangul)" "ibus-hangul (user selected / recommended: fcitx5-hangul)")
       fi
+    elif [[ "$SELECTED_IME" == "kime" ]]; then
+      if [[ "$RECOMMENDED_IME" == "ibus" ]]; then
+        ime_display=$(msg "kime (사용자 선택 / 기본 권장: ibus-hangul)" "kime (user selected / recommended: ibus-hangul)")
+      else
+        ime_display=$(msg "kime (사용자 선택 / 기본 권장: fcitx5-hangul)" "kime (user selected / recommended: fcitx5-hangul)")
+      fi
     else
-      if [[ "$CAN_SWITCH_IME" == "true" ]]; then
-        ime_display=$(msg "fcitx5-hangul (이 환경 권장 / ibus 변경 가능)" "fcitx5-hangul (recommended / switchable to ibus)")
+      [[ "$CAN_USE_IBUS" == "true" ]] && alt_imes+=("ibus")
+      [[ "$CAN_USE_KIME" == "true" ]] && alt_imes+=("kime")
+      if [[ ${#alt_imes[@]} -gt 0 ]]; then
+        local alt_joined
+        alt_joined=$(IFS=/; echo "${alt_imes[*]}")
+        ime_display=$(msg "fcitx5-hangul (이 환경 권장 / ${alt_joined} 변경 가능)" "fcitx5-hangul (recommended / switchable to ${alt_joined})")
       else
         ime_display=$(msg "fcitx5-hangul (권장)" "fcitx5-hangul (recommended)")
       fi
     fi
 
     local kde_will_cfg="false"
+    local cutefish_wl_cfg
+    cutefish_wl_cfg=$(is_cutefish_wayland "$session_type" "$desktop")
     local pkg_summary=""
     local cfg_summary=""
     local extra_warn=""
 
-    if [[ "$SELECTED_IME" == "ibus" ]]; then
+    if [[ "$SELECTED_IME" == "kime" ]]; then
+      local kime_script_name
+      kime_script_name=$(resolve_kime_script_name "$family")
+      case "$family" in
+        debian-family)
+          pkg_summary=$(msg \
+            "   - 계열 전용 kime 스크립트 실행: scripts/kime/${kime_script_name}\n   - 최신 Riey/kime 릴리스에서 OS 호환 .deb 자동 탐지·다운로드 후 apt-get install" \
+            "   - Execute family kime script: scripts/kime/${kime_script_name}\n   - Auto-detect & download matching Riey/kime .deb release and install via apt-get")
+          ;;
+        arch-family)
+          pkg_summary=$(msg \
+            "   - 계열 전용 kime 스크립트 실행: scripts/kime/${kime_script_name}\n   - Arch AUR(kime-bin / kime-git / kime) 빌드 및 설치 (미설치 시)" \
+            "   - Execute family kime script: scripts/kime/${kime_script_name}\n   - Build and install kime from Arch AUR (if not already installed)")
+          ;;
+        fedora)
+          pkg_summary=$(msg \
+            "   - 계열 전용 kime 스크립트 실행: scripts/kime/${kime_script_name}\n   - Fedora COPR(toroidalfox/kime) 활성화 및 dnf install kime" \
+            "   - Execute family kime script: scripts/kime/${kime_script_name}\n   - Enable Fedora COPR (toroidalfox/kime) and install kime via dnf")
+          ;;
+        rhel-family)
+          pkg_summary=$(msg \
+            "   - 계열 전용 kime 스크립트 실행: scripts/kime/${kime_script_name}\n   - CRB 저장소 활성화, 빌드 의존성 설치 후 Riey/kime 최신 릴리스 소스 빌드·설치" \
+            "   - Execute family kime script: scripts/kime/${kime_script_name}\n   - Enable CRB repo, install build dependencies, and build Riey/kime from source")
+          extra_warn=$(msg \
+            " ⚠️  참고: RHEL 계열은 kime 공식 패키지가 없어 소스를 직접 컴파일합니다 (수 분 소요)." \
+            " ⚠️  Note: EL distros build kime from source (may take several minutes).")
+          ;;
+        opensuse)
+          pkg_summary=$(msg \
+            "   - 계열 전용 kime 스크립트 실행: scripts/kime/${kime_script_name}\n   - zypper install kime (+ google-noto-sans-cjk-fonts 사용 가능 시)" \
+            "   - Execute family kime script: scripts/kime/${kime_script_name}\n   - zypper install kime (+ google-noto-sans-cjk-fonts if available)")
+          ;;
+      esac
+      cfg_summary=$(msg \
+        "   - 기존 충돌 입력기(fcitx5/ibus) 자동 비활성화 및 kime 환경변수 설정(environment.d, /etc/environment 등)\n   - $target_home/.config/kime/config.yaml 생성(미존재 시), 자동시작 및 첫 로그인 1회 안내 등록\n   - 상세 설치 로그는 /var/log/install-kime-${kime_script_name%.sh}.log 에 별도 기록" \
+        "   - Auto-disable conflicting IMEs (fcitx5/ibus) and configure kime env vars (environment.d, /etc/environment, etc.)\n   - Create $target_home/.config/kime/config.yaml (if missing), autostart & one-shot first-login guide\n   - Detailed install log written to /var/log/install-kime-${kime_script_name%.sh}.log")
+      local kime_compat_msg
+      kime_compat_msg=$(msg \
+        " ⚠️  주의: kime는 Wayland 네이티브 입력 프로토콜이나 최신 Qt6(Plasma 6 등) 지원이 불완전할 수 있습니다. (모든 앱 호환이 필요하면 fcitx5 권장)" \
+        " ⚠️  Note: kime has incomplete support for native Wayland text-input and Qt6 (e.g., Plasma 6). For full compatibility, fcitx5 is recommended.")
+      if [[ -n "$extra_warn" ]]; then
+        extra_warn+="\n$kime_compat_msg"
+      else
+        extra_warn="$kime_compat_msg"
+      fi
+      if has_conflicting_ime "kime" "$existing_ime"; then
+        local ime_conflict_msg
+        ime_conflict_msg=$(msg \
+          " ⚠️  참고: 기존 입력기($existing_ime)가 감지되었습니다. 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화합니다." \
+          " ⚠️  Note: Existing IME ($existing_ime) detected. Conflicting IME settings (autostart, user services, environment variables) will be automatically disabled.")
+        extra_warn+="\n$ime_conflict_msg"
+      fi
+      if [[ "$cutefish_wl_cfg" == "true" ]]; then
+        local cf_kime_warn
+        cf_kime_warn=$(msg \
+          " ⚠️  참고: Cutefish Wayland 컴포지터(cutefish-compositor)는 fcitx5를 기본 내장 관리하고 GTK_IM_MODULE/QT_IM_MODULE을 해제하므로 fcitx5 사용을 권장합니다." \
+          " ⚠️  Note: Cutefish Wayland (cutefish-compositor) natively manages fcitx5 and unsets GTK_IM_MODULE/QT_IM_MODULE; fcitx5 is recommended.")
+        extra_warn+="\n$cf_kime_warn"
+      fi
+    elif [[ "$SELECTED_IME" == "ibus" ]]; then
       case "$family" in
         debian-family)
           pkg_summary=$(msg \
@@ -517,6 +596,17 @@ print_preflight_summary_and_confirm() {
           extra_warn+="\n$kde_ibus_warn"
         else
           extra_warn="$kde_ibus_warn"
+        fi
+      fi
+      if [[ "$cutefish_wl_cfg" == "true" ]]; then
+        local cf_ibus_warn
+        cf_ibus_warn=$(msg \
+          " ⚠️  참고: Cutefish Wayland 컴포지터(cutefish-compositor)는 fcitx5를 기본 내장 관리하고 GTK_IM_MODULE/QT_IM_MODULE을 해제하므로 fcitx5 사용을 권장합니다." \
+          " ⚠️  Note: Cutefish Wayland (cutefish-compositor) natively manages fcitx5 and unsets GTK_IM_MODULE/QT_IM_MODULE; fcitx5 is recommended.")
+        if [[ -n "$extra_warn" ]]; then
+          extra_warn+="\n$cf_ibus_warn"
+        else
+          extra_warn="$cf_ibus_warn"
         fi
       fi
     else
@@ -670,6 +760,10 @@ print_preflight_summary_and_confirm() {
         cfg_summary+="\n"$(msg \
           "   - KDE Plasma 6 Wayland 안전 환경변수: $target_home/.config/environment.d/fcitx5.conf (QT_IM_MODULES=\"wayland;fcitx\", XMODIFIERS=@im=fcitx — 전역 QT_IM_MODULE/GTK_IM_MODULE 미설정)" \
           "   - KDE Plasma 6 Wayland safe env: $target_home/.config/environment.d/fcitx5.conf (QT_IM_MODULES=\"wayland;fcitx\", XMODIFIERS=@im=fcitx — avoids global QT_IM_MODULE/GTK_IM_MODULE)")
+      elif [[ "$cutefish_wl_cfg" == "true" ]]; then
+        cfg_summary+="\n"$(msg \
+          "   - Cutefish Wayland 안전 모드: cutefish-compositor가 fcitx5를 직접 관리하므로 별도 autostart/im-config 중복 실행 방지(im-config -n none) 및 전역 GTK_IM_MODULE/QT_IM_MODULE 미설정(XMODIFIERS=@im=fcitx만 적용)" \
+          "   - Cutefish Wayland safe mode: skip conflicting autostart/im-config (im-config -n none) since cutefish-compositor manages fcitx5 natively, and set XMODIFIERS=@im=fcitx only (avoids global GTK_IM_MODULE/QT_IM_MODULE)")
       fi
 
       if [[ -f "$target_home/.config/fcitx5/profile" || -f "$target_home/.config/fcitx5/config" ]]; then
@@ -740,10 +834,20 @@ print_preflight_summary_and_confirm() {
     fi
 
     local prompt_text
-    if [[ "$CAN_SWITCH_IME" == "true" && "$SELECTED_IME" == "fcitx5" ]]; then
-      prompt_text=$(msg "이대로 설치를 진행하시겠습니까? [y/N/ibus] (권장: y): " "Proceed with installation? [y/N/ibus] (recommended: y): ")
-    elif [[ "$CAN_SWITCH_IME" == "true" && "$SELECTED_IME" == "ibus" ]]; then
-      prompt_text=$(msg "이대로 설치를 진행하시겠습니까? [y/N/fcitx5] (현재: ibus): " "Proceed with installation? [y/N/fcitx5] (current: ibus): ")
+    local switch_opts=()
+    [[ "$CAN_USE_FCITX5" == "true" && "$SELECTED_IME" != "fcitx5" ]] && switch_opts+=("fcitx5")
+    [[ "$CAN_USE_IBUS" == "true" && "$SELECTED_IME" != "ibus" ]] && switch_opts+=("ibus")
+    [[ "$CAN_USE_KIME" == "true" && "$SELECTED_IME" != "kime" ]] && switch_opts+=("kime")
+    if [[ ${#switch_opts[@]} -gt 0 ]]; then
+      local opts_str="y/N" opt_item
+      for opt_item in "${switch_opts[@]}"; do
+        opts_str+="/$opt_item"
+      done
+      if [[ "$SELECTED_IME" == "$RECOMMENDED_IME" ]]; then
+        prompt_text=$(msg "이대로 설치를 진행하시겠습니까? [${opts_str}] (권장: y): " "Proceed with installation? [${opts_str}] (recommended: y): ")
+      else
+        prompt_text=$(msg "이대로 설치를 진행하시겠습니까? [${opts_str}] (현재: ${SELECTED_IME}): " "Proceed with installation? [${opts_str}] (current: ${SELECTED_IME}): ")
+      fi
     else
       prompt_text=$(msg "이대로 설치를 진행하시겠습니까? [y/N]: " "Proceed with installation? [y/N]: ")
     fi
@@ -790,7 +894,7 @@ print_preflight_summary_and_confirm() {
         return 0
         ;;
       ibus|IBUS)
-        if [[ "$CAN_SWITCH_IME" == "true" && "$SELECTED_IME" != "ibus" ]]; then
+        if [[ "$CAN_USE_IBUS" == "true" && "$SELECTED_IME" != "ibus" ]]; then
           SELECTED_IME="ibus"
           echo " $(msg "🔄 입력기를 ibus-hangul로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "🔄 Switched IME to ibus-hangul. Please review the updated plan below.")"
           continue
@@ -799,9 +903,18 @@ print_preflight_summary_and_confirm() {
         exit 0
         ;;
       fcitx|fcitx5|FCITX|FCITX5)
-        if [[ "$CAN_SWITCH_IME" == "true" && "$SELECTED_IME" != "fcitx5" ]]; then
+        if [[ "$CAN_USE_FCITX5" == "true" && "$SELECTED_IME" != "fcitx5" ]]; then
           SELECTED_IME="fcitx5"
           echo " $(msg "🔄 입력기를 fcitx5-hangul(권장)로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "🔄 Switched IME to fcitx5-hangul (recommended). Please review the updated plan below.")"
+          continue
+        fi
+        echo " $(msg "🛑 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다." "🛑 Installation cancelled. No changes were made to your system.")"
+        exit 0
+        ;;
+      kime|KIME)
+        if [[ "$CAN_USE_KIME" == "true" && "$SELECTED_IME" != "kime" ]]; then
+          SELECTED_IME="kime"
+          echo " $(msg "🔄 입력기를 kime으로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "🔄 Switched IME to kime. Please review the updated plan below.")"
           continue
         fi
         echo " $(msg "🛑 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다." "🛑 Installation cancelled. No changes were made to your system.")"
@@ -897,6 +1010,67 @@ family_supports_ibus() {
     *)
       return 1 ;;
   esac
+}
+
+resolve_kime_script_name() {
+  case "$1" in
+    debian-family)      echo "kime-debian.sh" ;;
+    arch-family)        echo "kime-arch.sh" ;;
+    fedora|rhel-family) echo "kime-fedora.sh" ;;
+    opensuse)           echo "kime-opensuse.sh" ;;
+    *)                  echo "" ;;
+  esac
+}
+
+family_supports_kime() {
+  [[ -n "$(resolve_kime_script_name "$1")" ]]
+}
+
+run_kime_script() {
+  local family="$1"
+  local kime_script_name
+  kime_script_name=$(resolve_kime_script_name "$family")
+  if [[ -z "$kime_script_name" ]]; then
+    err "$(msg "감지된 패밀리($family)는 kime 자동 설치를 지원하지 않습니다." "Automatic kime installation is not supported for detected family ($family).")"
+  fi
+
+  local script_dir="" local_script=""
+  if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || true)"
+    if [[ -n "$script_dir" && -f "$script_dir/scripts/kime/$kime_script_name" ]]; then
+      local_script="$script_dir/scripts/kime/$kime_script_name"
+    fi
+  fi
+
+  if [[ -n "$local_script" ]]; then
+    log "$(msg "로컬 kime 전용 스크립트 실행: $local_script" "Executing local kime script: $local_script")"
+    bash "$local_script" --yes
+    return $?
+  fi
+
+  local raw_base="${KOREAN_INPUT_RAW_BASE:-https://raw.githubusercontent.com/stream9k/korean_input/main}"
+  local remote_url="${raw_base}/scripts/kime/${kime_script_name}"
+  local tmp_script
+  tmp_script=$(mktemp "/tmp/${kime_script_name}.XXXXXX")
+  log "$(msg "kime 계열별 전용 스크립트 다운로드 및 실행: $remote_url" "Downloading and executing family kime script: $remote_url")"
+  if command -v curl >/dev/null 2>&1; then
+    if ! curl -fsSL "$remote_url" -o "$tmp_script"; then
+      rm -f "$tmp_script"
+      err "$(msg "kime 스크립트 다운로드 실패: $remote_url" "Failed to download kime script: $remote_url")"
+    fi
+  elif command -v wget >/dev/null 2>&1; then
+    if ! wget -qO "$tmp_script" "$remote_url"; then
+      rm -f "$tmp_script"
+      err "$(msg "kime 스크립트 다운로드 실패: $remote_url" "Failed to download kime script: $remote_url")"
+    fi
+  else
+    rm -f "$tmp_script"
+    err "$(msg "원격 kime 스크립트를 받으려면 curl 또는 wget이 필요합니다." "curl or wget is required to download the remote kime script.")"
+  fi
+  local rc=0
+  bash "$tmp_script" --yes || rc=$?
+  rm -f "$tmp_script"
+  return "$rc"
 }
 
 write_fcitx5_user_config() {
@@ -1054,7 +1228,37 @@ write_autostart_fcitx5() {
   local uid="$2"
   local gid="$3"
   local desktop="${4:-${DESKTOP:-}}"
+  local cutefish_wayland="${5:-${CUTEFISH_WAYLAND:-false}}"
   local adir="$target_home/.config/autostart"
+  local adisabled="$target_home/.config/autostart-disabled"
+  if [[ "$cutefish_wayland" == "true" ]]; then
+    local cf_user
+    cf_user=$(id -nu "$uid" 2>/dev/null || echo "")
+    if [[ -f "$adir/fcitx5.desktop" ]]; then
+      mkdir -p "$adisabled"
+      mv -f "$adir/fcitx5.desktop" "$adisabled/fcitx5.desktop"
+      chown "$uid:$gid" "$adisabled" "$adisabled/fcitx5.desktop" 2>/dev/null || true
+    fi
+    local sys_desk
+    for sys_desk in org.fcitx.Fcitx5.desktop fcitx5.desktop fcitx5-autostart.desktop; do
+      if [[ -f "/etc/xdg/autostart/$sys_desk" ]]; then
+        mkdir -p "$adir"
+        cat > "$adir/$sys_desk" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Disabled Duplicate Fcitx5 Autostart
+Hidden=true
+X-GNOME-Autostart-enabled=false
+EOF
+        chown "$uid:$gid" "$adir" "$adir/$sys_desk" 2>/dev/null || true
+      fi
+    done
+    if [[ -n "$cf_user" ]] && command -v systemctl >/dev/null 2>&1; then
+      run_as_user_sh "$cf_user" 'systemctl --user disable fcitx5 2>/dev/null || true; systemctl --user daemon-reload 2>/dev/null || true' || true
+    fi
+    ok "$(msg "Cutefish Wayland 감지: cutefish-compositor가 fcitx5를 직접 관리하므로 별도 autostart 등록을 생략하고 중복 자동시작을 정리했습니다" "Cutefish Wayland detected: skipped standalone autostart and cleaned duplicate entries (fcitx5 is managed by cutefish-compositor)")"
+    return 0
+  fi
   mkdir -p "$adir"
   cat > "$adir/fcitx5.desktop" <<'EOF'
 [Desktop Entry]
@@ -1274,6 +1478,22 @@ is_kde6_wayland() {
   fi
 }
 
+is_cutefish_wayland() {
+  local session_type="$1"
+  local desktop="${2:-${DESKTOP:-}}"
+  if [[ "$session_type" != "wayland" ]]; then
+    echo "false"
+    return
+  fi
+  if [[ "${desktop,,}" == *"cutefish"* ]] || [[ "${XDG_CURRENT_DESKTOP:-}" =~ [Cc][Uu][Tt][Ee][Ff][Ii][Ss][Hh] ]]; then
+    echo "true"
+  elif [[ -z "$desktop" || "$desktop" == "unknown" ]] && command -v cutefish-compositor >/dev/null 2>&1; then
+    echo "true"
+  else
+    echo "false"
+  fi
+}
+
 write_env_etc_and_envd() {
   local target_home="$1"
   local uid="$2"
@@ -1282,6 +1502,7 @@ write_env_etc_and_envd() {
   local x11_profile="${5:-}"
   local allow_pending_desktop="${6:-false}"
   local include_input_method="${7:-false}"
+  local cutefish_wayland="${8:-${CUTEFISH_WAYLAND:-false}}"
 
   local use_kde6_wl="false"
   if [[ "$kde6_wayland" == "true" ]]; then
@@ -1294,13 +1515,21 @@ write_env_etc_and_envd() {
   local env_file="$target_home/.config/environment.d/fcitx5.conf"
   mkdir -p "$(dirname "$env_file")"
 
-  if [[ "$use_kde6_wl" == "true" ]]; then
-    cat > "$env_file" <<'EOF'
+  if [[ "$use_kde6_wl" == "true" || "$cutefish_wayland" == "true" ]]; then
+    if [[ "$use_kde6_wl" == "true" ]]; then
+      cat > "$env_file" <<'EOF'
 # KDE Plasma 6 Wayland: use KWin Virtual Keyboard (text-input-v3)
 # Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Plasma 6 Wayland
 QT_IM_MODULES="wayland;fcitx"
 XMODIFIERS=@im=fcitx
 EOF
+    else
+      cat > "$env_file" <<'EOF'
+# Cutefish Wayland: cutefish-compositor manages fcitx5 natively (zwp_input_method_v2)
+# Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Cutefish Wayland
+XMODIFIERS=@im=fcitx
+EOF
+    fi
     chown -R "$uid:$gid" "$(dirname "$env_file")"
 
     if [[ -f /etc/environment && -w /etc/environment ]]; then
@@ -2073,17 +2302,30 @@ main() {
   fi
 
   if [[ "$FAMILY" == "rhel-family" && "$CLI_IME" == "fcitx5" ]]; then
-    err "$(msg "RHEL 계열 공식 저장소는 fcitx5를 기본 제공하지 않아 ibus-hangul만 지원합니다." "RHEL family official repositories do not ship fcitx5; only ibus-hangul is supported.")"
+    err "$(msg "RHEL 계열 공식 저장소는 fcitx5를 기본 제공하지 않아 ibus-hangul 또는 kime을 사용하세요." "RHEL family official repositories do not ship fcitx5; use ibus-hangul or kime.")"
   fi
   if [[ "$CLI_IME" == "ibus" ]] && ! family_supports_ibus "$FAMILY"; then
     err "$(msg "감지된 패밀리($FAMILY)는 ibus 자동 설치를 지원하지 않습니다. 기본 fcitx5를 사용하세요." "Automatic ibus installation is not supported for detected family ($FAMILY). Use the default fcitx5.")"
   fi
+  if [[ "$CLI_IME" == "kime" ]] && ! family_supports_kime "$FAMILY"; then
+    err "$(msg "감지된 패밀리($FAMILY)는 kime 자동 설치를 지원하지 않습니다." "Automatic kime installation is not supported for detected family ($FAMILY).")"
+  fi
 
   SELECTED_IME="${CLI_IME:-$RECOMMENDED_IME}"
-  if [[ "$FAMILY" != "rhel-family" ]] && family_supports_ibus "$FAMILY"; then
-    CAN_SWITCH_IME="true"
+  if [[ "$FAMILY" != "rhel-family" ]]; then
+    CAN_USE_FCITX5="true"
   else
-    CAN_SWITCH_IME="false"
+    CAN_USE_FCITX5="false"
+  fi
+  if family_supports_ibus "$FAMILY"; then
+    CAN_USE_IBUS="true"
+  else
+    CAN_USE_IBUS="false"
+  fi
+  if family_supports_kime "$FAMILY"; then
+    CAN_USE_KIME="true"
+  else
+    CAN_USE_KIME="false"
   fi
 
   if [[ "$FAMILY" == "nixos" ]]; then
@@ -2188,7 +2430,10 @@ main() {
 
   local need_reboot=false
 
-  if [[ "$SELECTED_IME" == "ibus" ]]; then
+  if [[ "$SELECTED_IME" == "kime" ]]; then
+    run_kime_script "$FAMILY"
+    return $?
+  elif [[ "$SELECTED_IME" == "ibus" ]]; then
     install_ibus_for_family "$FAMILY"
     configure_ibus_user_session "$FAMILY" "$TARGET_USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP"
     if [[ "$need_reboot" != "true" && ! "${DESKTOP,,}" == *"gnome"* && -S "/run/user/$TARGET_UID/bus" ]] && \
@@ -2207,9 +2452,10 @@ main() {
         ibus engine hangul >/dev/null 2>&1 || true
     fi
   else
-  local KDE_WILL KDE6_WAYLAND
+  local KDE_WILL KDE6_WAYLAND CUTEFISH_WAYLAND
   KDE_WILL=$(will_configure_kde "$TARGET_HOME" "$DESKTOP")
   KDE6_WAYLAND=$(is_kde6_wayland "$KDE_WILL" "$SESSION_TYPE" "$DESKTOP")
+  CUTEFISH_WAYLAND=$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")
   case "$FAMILY" in
     debian-family)
       log "$(msg "[1/5] 레거시 fcitx4 정리, fcitx5 및 한글 폰트 설치 (apt-get)..." "[1/5] Purging legacy fcitx4 and installing fcitx5 + Korean fonts (apt-get)...")"
@@ -2226,19 +2472,24 @@ main() {
       ok "$(msg "패키지 설치 완료" "Packages installed")"
       disable_conflicting_imes "fcitx5" "$TARGET_USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP"
 
-      log "$(msg "[2/5] 입력 프레임워크 전환 (im-config)..." "[2/5] Switching input framework to fcitx5 (im-config)...")"
-      run_as_user_sh "$TARGET_USER" "im-config -n fcitx5" 2>/dev/null || warn "$(msg "im-config 실패 (필요시 수동 실행)" "im-config failed (run manually if needed)")"
+      if [[ "$CUTEFISH_WAYLAND" == "true" ]]; then
+        log "$(msg "[2/5] Cutefish Wayland 감지: im-config 중복 실행 방지 (im-config -n none)..." "[2/5] Cutefish Wayland detected: preventing duplicate launch via im-config -n none...")"
+        run_as_user_sh "$TARGET_USER" "im-config -n none" 2>/dev/null || true
+      else
+        log "$(msg "[2/5] 입력 프레임워크 전환 (im-config)..." "[2/5] Switching input framework to fcitx5 (im-config)...")"
+        run_as_user_sh "$TARGET_USER" "im-config -n fcitx5" 2>/dev/null || warn "$(msg "im-config 실패 (필요시 수동 실행)" "im-config failed (run manually if needed)")"
+      fi
 
       log "$(msg "[3/5] Fcitx5 프로필·핫키 구성..." "[3/5] Configuring Fcitx5 profile and hotkeys...")"
       write_fcitx5_user_config "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
 
       log "$(msg "[4/5] 단축키 충돌 해제 및 환경변수 설정..." "[4/5] Clearing shortcut conflicts and setting env vars...")"
       clear_desktop_shortcut_conflicts "$TARGET_USER" "$TARGET_UID" "$DESKTOP"
-      write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$KDE6_WAYLAND" ""
+      write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$KDE6_WAYLAND" "" "false" "false" "$CUTEFISH_WAYLAND"
       append_profile_env "$TARGET_HOME/.xsessionrc" "$TARGET_UID" "$TARGET_GID" "fcitx"
 
       log "$(msg "[5/5] 자동시작 등록..." "[5/5] Registering autostart...")"
-      write_autostart_fcitx5 "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
+      write_autostart_fcitx5 "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP" "$CUTEFISH_WAYLAND"
       ;;
 
     arch-family)
@@ -2253,14 +2504,16 @@ main() {
       disable_conflicting_imes "fcitx5" "$TARGET_USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP"
 
       log "$(msg "[2/4] 환경변수 설정..." "[2/4] Configuring environment variables...")"
-      write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$KDE6_WAYLAND" "$TARGET_HOME/.xprofile"
+      write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$KDE6_WAYLAND" "$TARGET_HOME/.xprofile" "false" "false" "$CUTEFISH_WAYLAND"
 
       log "$(msg "[3/4] Fcitx5 프로필·핫키 구성..." "[3/4] Configuring Fcitx5 profile and hotkeys...")"
       write_fcitx5_user_config "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
 
       log "$(msg "[4/4] 자동시작 및 systemd 서비스 등록..." "[4/4] Registering autostart and systemd user service...")"
-      write_autostart_fcitx5 "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
-      run_as_user_sh "$TARGET_USER" "XDG_RUNTIME_DIR=/run/user/$TARGET_UID systemctl --user enable fcitx5 2>/dev/null || true" || true
+      write_autostart_fcitx5 "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP" "$CUTEFISH_WAYLAND"
+      if [[ "$CUTEFISH_WAYLAND" != "true" ]]; then
+        run_as_user_sh "$TARGET_USER" "XDG_RUNTIME_DIR=/run/user/$TARGET_UID systemctl --user enable fcitx5 2>/dev/null || true" || true
+      fi
       ;;
 
     kaos)
@@ -2323,6 +2576,9 @@ main() {
       log "$(msg "[4/4] 환경변수 설정..." "[4/4] Configuring environment variables...")"
       if [[ "$KDE6_WAYLAND" == "true" ]]; then
         write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$KDE6_WAYLAND" "$TARGET_HOME/.xprofile"
+      elif [[ "$CUTEFISH_WAYLAND" == "true" ]]; then
+        write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "false" "$TARGET_HOME/.xprofile" "false" "false" "true"
+        write_autostart_fcitx5 "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP" "true"
       else
         write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
         local profile_file="$TARGET_HOME/.bash_profile"
@@ -2441,6 +2697,9 @@ EOF
       [[ "$FAMILY" == "opensuse-transactional" ]] && o_pending="true"
       if [[ "$KDE6_WAYLAND" == "true" ]]; then
         write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$KDE6_WAYLAND" "$TARGET_HOME/.xprofile" "$o_pending" "false"
+      elif [[ "$CUTEFISH_WAYLAND" == "true" ]]; then
+        write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "false" "$TARGET_HOME/.xprofile" "$o_pending" "false" "true"
+        write_autostart_fcitx5 "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP" "true"
       else
         write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "false" "" "$o_pending" "true"
         local oprofile="$TARGET_HOME/.profile"
@@ -2583,7 +2842,7 @@ EOF
   # KDE Plasma 가상 키보드(Fcitx 5) 자동 설정 (IBus 제외)
   if [[ "$SELECTED_IME" != "ibus" ]]; then
     configure_kde_virtual_keyboard "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$TARGET_USER" "$DESKTOP"
-    if [[ "$need_reboot" != "true" && -S "/run/user/$TARGET_UID/bus" ]] && \
+    if [[ "$need_reboot" != "true" && "${CUTEFISH_WAYLAND:-false}" != "true" && -S "/run/user/$TARGET_UID/bus" ]] && \
        [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]] && \
        command -v fcitx5 >/dev/null 2>&1 && ! proc_running "$TARGET_UID" "fcitx5"; then
       sudo -u "$TARGET_USER" \
