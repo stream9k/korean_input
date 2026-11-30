@@ -673,6 +673,71 @@ is_cutefish_wayland() {
   fi
 }
 
+configure_cutefish_input_method() {
+  local _target_ime="$1" _home="$2" _uid="$3" _gid="$4" _user="$5"
+  local _session="${6:-${SESSION_TYPE:-}}" _desk="${7:-${DESKTOP:-}}"
+  if [[ "$(is_cutefish_wayland "$_session" "$_desk")" != "true" ]]; then
+    return 0
+  fi
+
+  local _cf_desktop=""
+  case "$_target_ime" in
+    fcitx5)
+      if [[ -f /usr/share/applications/org.fcitx.Fcitx5.desktop ]]; then
+        _cf_desktop="org.fcitx.Fcitx5.desktop"
+      elif [[ -f /usr/share/applications/fcitx5-wayland-launcher.desktop ]]; then
+        _cf_desktop="fcitx5-wayland-launcher.desktop"
+      else
+        _cf_desktop="org.fcitx.Fcitx5.desktop"
+      fi
+      ;;
+    ibus)
+      _cf_desktop="org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop"
+      ;;
+    kime)
+      _cf_desktop="kime.desktop"
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+
+  local _cf_dir="$_home/.config/cutefish"
+  local _cf_conf="$_cf_dir/compositor.conf"
+  mkdir -p "$_cf_dir"
+  if [[ -f "$_cf_conf" ]]; then
+    awk -v im="$_cf_desktop" '
+      BEGIN { in_im=0; found_im=0; updated=0 }
+      /^\[InputMethod\]$/ { in_im=1; found_im=1; print; next }
+      /^\[/ {
+        if (in_im && !updated) { print "inputMethod=" im; updated=1 }
+        in_im=0; print; next
+      }
+      in_im && /^inputMethod=/ {
+        if (!updated) { print "inputMethod=" im; updated=1 }
+        next
+      }
+      { print }
+      END {
+        if (in_im && !updated) { print "inputMethod=" im }
+        else if (!found_im) { print ""; print "[InputMethod]"; print "inputMethod=" im }
+      }
+    ' "$_cf_conf" > "${_cf_conf}.tmp" && mv "${_cf_conf}.tmp" "$_cf_conf"
+  else
+    printf '[InputMethod]\ninputMethod=%s\n' "$_cf_desktop" > "$_cf_conf"
+  fi
+  chown -R "$_uid:$_gid" "$_cf_dir" 2>/dev/null || true
+
+  if [[ -n "$_user" && -S "/run/user/$_uid/bus" ]]; then
+    if command -v busctl >/dev/null 2>&1; then
+      run_as_user_sh "$_user" "busctl --user call org.cutefish.InputMethod1 /org/cutefish/InputMethod1 org.cutefish.InputMethod1 setInputMethod s '$_cf_desktop' >/dev/null 2>&1 || true" || true
+    elif command -v gdbus >/dev/null 2>&1; then
+      run_as_user_sh "$_user" "gdbus call --session --dest org.cutefish.InputMethod1 --object-path /org/cutefish/InputMethod1 --method org.cutefish.InputMethod1.setInputMethod '$_cf_desktop' >/dev/null 2>&1 || true" || true
+    fi
+  fi
+  ok "Cutefish Wayland 컴포지터 입력기 설정 완료 ($_cf_desktop)"
+}
+
 cleanup_cutefish_fcitx5_autostart() {
   local _user="$1" _home="$2" _uid="$3" _gid="$4"
   local _adir="$_home/.config/autostart"
@@ -700,6 +765,7 @@ EOF
     run_as_user_sh "$_user" 'systemctl --user disable fcitx5 2>/dev/null || true; systemctl --user daemon-reload 2>/dev/null || true' || true
   fi
   ok "Cutefish Wayland 감지: cutefish-compositor가 fcitx5를 직접 관리하므로 별도 autostart 등록을 생략하고 중복 자동시작을 정리했습니다"
+  configure_cutefish_input_method "fcitx5" "$_home" "$_uid" "$_gid" "$_user" "${SESSION_TYPE:-wayland}" "${DESKTOP:-Cutefish}"
 }
 
 write_fcitx5_env() {
@@ -1763,9 +1829,10 @@ main() {
       ;;
   esac
 
-  local _kde_will _kde6_wayland _cfg_summary
+  local _kde_will _kde6_wayland _cutefish_wayland _cfg_summary
   _kde_will=$(will_configure_kde "false" "$TARGET_HOME" "$DESKTOP")
   _kde6_wayland=$(is_kde6_wayland "$_kde_will" "$SESSION_TYPE" "$DESKTOP")
+  _cutefish_wayland=$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")
   if [[ "$_kde6_wayland" == "true" ]]; then
     _cfg_summary="   - $TARGET_HOME/.config/environment.d/kime.conf (KDE Plasma 6 Wayland 안전 모드: QT_IM_MODULES=\"wayland;kime\", XMODIFIERS=@im=kime — 전역 QT_IM_MODULE/GTK_IM_MODULE 미설정)"
     if [[ "$_kime_family" == "debian" ]]; then
@@ -1777,6 +1844,13 @@ main() {
         _cfg_summary="${_cfg_summary}, $TARGET_HOME/.xim"
       fi
     fi
+  elif [[ "$_cutefish_wayland" == "true" ]]; then
+    _cfg_summary="   - $TARGET_HOME/.config/environment.d/kime.conf (Cutefish Wayland 안전 모드: XMODIFIERS=@im=kime — 전역 QT_IM_MODULE/GTK_IM_MODULE 미설정)"
+    if [[ "$_kime_family" == "debian" ]]; then
+      _cfg_summary="${_cfg_summary}\n   - im-config -n none 및 $TARGET_HOME/.xsessionrc (X11 세션 폴백)"
+    else
+      _cfg_summary="${_cfg_summary}\n   - $TARGET_HOME/.xprofile (X11 세션 호환)"
+    fi
   else
     _cfg_summary="   - $TARGET_HOME/.config/environment.d/kime.conf, /etc/environment"
     if [[ "$_kime_family" == "debian" ]]; then
@@ -1787,7 +1861,11 @@ main() {
       _cfg_summary="${_cfg_summary}\n   - ~/.bash_profile (또는 ~/.zprofile / ~/.profile), $TARGET_HOME/.xprofile"
     fi
   fi
-  _cfg_summary="${_cfg_summary}\n   - /etc/xdg/autostart/kime.desktop 확인 (없을 경우 $TARGET_HOME/.config/autostart/kime.desktop 생성)"
+  if [[ "$_cutefish_wayland" == "true" ]]; then
+    _cfg_summary="${_cfg_summary}\n   - Cutefish Wayland 입력기 자동 전환: $TARGET_HOME/.config/cutefish/compositor.conf ([InputMethod] inputMethod=kime.desktop) 및 중복 autostart 마스킹"
+  else
+    _cfg_summary="${_cfg_summary}\n   - /etc/xdg/autostart/kime.desktop 확인 (없을 경우 $TARGET_HOME/.config/autostart/kime.desktop 생성)"
+  fi
   if [[ "$_kde_will" == "true" ]]; then
     _cfg_summary="${_cfg_summary}\n   - KDE Plasma 가상 키보드 설정: $TARGET_HOME/.config/kwinrc ([Wayland] InputMethod=/usr/share/applications/kime.desktop)"
   fi
@@ -1803,10 +1881,6 @@ main() {
   if [[ "${DESKTOP,,}" == *"gnome"* && "$SESSION_TYPE" == "wayland" ]]; then
     local _gnome_warn=" ⚠️  참고: GNOME Wayland(Mutter)는 zwp_input_method_v2를 지원하지 않아 Wayland 네이티브/샌드박스 앱에서 kime 동작이 제한될 수 있습니다 (GTK/Qt IM 모듈 앱은 정상 동작, 참고: https://github.com/Riey/kime/issues/422)."
     _extra_warn="${_extra_warn}\n${_gnome_warn}"
-  fi
-  if [[ "$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")" == "true" ]]; then
-    local _cf_kime_warn=" ⚠️  참고: Cutefish Wayland 컴포지터(cutefish-compositor)는 fcitx5를 기본 내장 관리하고 GTK_IM_MODULE/QT_IM_MODULE을 해제하므로 fcitx5 사용을 권장합니다."
-    _extra_warn="${_extra_warn}\n${_cf_kime_warn}"
   fi
 
   confirm_before_changes \
@@ -1890,14 +1964,22 @@ main() {
   if [[ "$_kde6_wayland" == "true" && -f /usr/share/applications/kime.desktop ]]; then
     _use_kde6_wl_env="true"
   fi
-  if [[ "$_use_kde6_wl_env" == "true" ]]; then
-    cat > "$ENV_FILE" <<'EOF'
+  if [[ "$_use_kde6_wl_env" == "true" || "$_cutefish_wayland" == "true" ]]; then
+    if [[ "$_use_kde6_wl_env" == "true" ]]; then
+      cat > "$ENV_FILE" <<'EOF'
 # KDE Plasma 6 Wayland: KWin 가상 키보드(text-input-v3) 네이티브 경로 사용
 # 전역 QT_IM_MODULE/GTK_IM_MODULE 강제는 Qt6 ABI(Qt_6_PRIVATE_API) 불일치 크래시 및
 # KWin Wayland 입력 충돌 위험이 있어 설정하지 않습니다 (Qt 6.7+ XWayland 폴백 유지).
 QT_IM_MODULES="wayland;kime"
 XMODIFIERS=@im=kime
 EOF
+    else
+      cat > "$ENV_FILE" <<'EOF'
+# Cutefish Wayland: cutefish-compositor manages kime natively (zwp_input_method_v2)
+# Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Cutefish Wayland
+XMODIFIERS=@im=kime
+EOF
+    fi
     chown -R "$TARGET_UID:$TARGET_GID" "$(dirname "$ENV_FILE")"
 
     local _etc_kime_re="^[[:space:]]*(GTK|QT)_IM_MODULE=['\"]?kime['\"]?[[:space:]]*(#.*)?$"
@@ -1905,6 +1987,18 @@ EOF
       grep -Ev "$_etc_kime_re" /etc/environment > /etc/environment.tmp || true
       cat /etc/environment.tmp > /etc/environment
       rm -f /etc/environment.tmp
+    fi
+    if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
+      if ! grep -qE "^[[:space:]]*XMODIFIERS=['\"]?@im=kime['\"]?" /etc/environment 2>/dev/null; then
+        if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
+          printf '\n' >> /etc/environment
+        fi
+        cat >> /etc/environment <<'EOF'
+
+# kime 환경변수 (XWayland)
+XMODIFIERS=@im=kime
+EOF
+      fi
     fi
   else
     cat > "$ENV_FILE" <<'EOF'
@@ -2009,7 +2103,7 @@ KIMECFG
     chown -R "$TARGET_UID:$TARGET_GID" "$(dirname "$KIME_CFG")"
   fi
 
-  if [[ "$_use_kde6_wl_env" == "true" ]]; then
+  if [[ "$_use_kde6_wl_env" == "true" || "$_cutefish_wayland" == "true" ]]; then
     if [[ "$_kime_family" == "debian" ]]; then
       if command -v im-config >/dev/null 2>&1; then
         run_as_user_sh "$USER" "im-config -n none" 2>/dev/null || true
@@ -2141,20 +2235,43 @@ EOF
   # 3. 자동시작 확인 및 등록
   log "[3/3] 자동시작 확인 및 등록..."
   local ADIR="$TARGET_HOME/.config/autostart"
-  if [[ -f "$ADIR/kime.desktop" ]] && grep -q "Exec=kime-daemon" "$ADIR/kime.desktop" 2>/dev/null; then
-    rm -f "$ADIR/kime.desktop"
-  fi
-  if [[ -f /etc/xdg/autostart/kime.desktop ]]; then
-    ok "시스템 자동시작 확인됨 (/etc/xdg/autostart/kime.desktop)"
-  else
-    local _kime_exec
-    if [[ -x /usr/bin/kime-xdg-autostart ]]; then
-      _kime_exec="/usr/bin/kime-xdg-autostart"
-    else
-      _kime_exec=$(command -v kime || echo "/usr/bin/kime")
+  if [[ "$_cutefish_wayland" == "true" ]]; then
+    local ADISABLED="$TARGET_HOME/.config/autostart-disabled"
+    if [[ -f /etc/xdg/autostart/kime.desktop ]]; then
+      mkdir -p "$ADIR"
+      cat > "$ADIR/kime.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Disabled Duplicate Kime Autostart
+Hidden=true
+X-GNOME-Autostart-enabled=false
+EOF
+      chown "$TARGET_UID:$TARGET_GID" "$ADIR" "$ADIR/kime.desktop" 2>/dev/null || true
+    elif [[ -f "$ADIR/kime.desktop" ]]; then
+      mkdir -p "$ADISABLED"
+      mv -f "$ADIR/kime.desktop" "$ADISABLED/kime.desktop"
+      chown "$TARGET_UID:$TARGET_GID" "$ADISABLED" "$ADISABLED/kime.desktop" 2>/dev/null || true
     fi
-    mkdir -p "$ADIR"
-    cat > "$ADIR/kime.desktop" <<EOF
+    if command -v systemctl >/dev/null 2>&1 && [[ -S "/run/user/$TARGET_UID/bus" ]]; then
+      run_as_user_sh "$USER" 'systemctl --user daemon-reload 2>/dev/null || true' || true
+    fi
+    ok "Cutefish Wayland 감지: cutefish-compositor가 kime을 직접 관리하므로 중복 autostart를 마스킹했습니다"
+    configure_cutefish_input_method "kime" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$USER" "$SESSION_TYPE" "$DESKTOP"
+  else
+    if [[ -f "$ADIR/kime.desktop" ]] && grep -q "Exec=kime-daemon" "$ADIR/kime.desktop" 2>/dev/null; then
+      rm -f "$ADIR/kime.desktop"
+    fi
+    if [[ -f /etc/xdg/autostart/kime.desktop ]]; then
+      ok "시스템 자동시작 확인됨 (/etc/xdg/autostart/kime.desktop)"
+    else
+      local _kime_exec
+      if [[ -x /usr/bin/kime-xdg-autostart ]]; then
+        _kime_exec="/usr/bin/kime-xdg-autostart"
+      else
+        _kime_exec=$(command -v kime || echo "/usr/bin/kime")
+      fi
+      mkdir -p "$ADIR"
+      cat > "$ADIR/kime.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Kime
@@ -2163,11 +2280,12 @@ X-GNOME-Autostart-enabled=true
 Hidden=false
 NoDisplay=false
 EOF
-    chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
-    ok "자동시작 등록 ($_kime_exec)"
-  fi
-  if command -v systemctl >/dev/null 2>&1 && [[ -S "/run/user/$TARGET_UID/bus" ]]; then
-    run_as_user_sh "$USER" 'systemctl --user daemon-reload 2>/dev/null || true' || true
+      chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
+      ok "자동시작 등록 ($_kime_exec)"
+    fi
+    if command -v systemctl >/dev/null 2>&1 && [[ -S "/run/user/$TARGET_UID/bus" ]]; then
+      run_as_user_sh "$USER" 'systemctl --user daemon-reload 2>/dev/null || true' || true
+    fi
   fi
 
   # 재부팅/재로그인 후 1회성 안내 팝업 자동시작 등록 (표시 후 자폭)

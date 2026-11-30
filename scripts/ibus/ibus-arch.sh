@@ -673,6 +673,71 @@ is_cutefish_wayland() {
   fi
 }
 
+configure_cutefish_input_method() {
+  local _target_ime="$1" _home="$2" _uid="$3" _gid="$4" _user="$5"
+  local _session="${6:-${SESSION_TYPE:-}}" _desk="${7:-${DESKTOP:-}}"
+  if [[ "$(is_cutefish_wayland "$_session" "$_desk")" != "true" ]]; then
+    return 0
+  fi
+
+  local _cf_desktop=""
+  case "$_target_ime" in
+    fcitx5)
+      if [[ -f /usr/share/applications/org.fcitx.Fcitx5.desktop ]]; then
+        _cf_desktop="org.fcitx.Fcitx5.desktop"
+      elif [[ -f /usr/share/applications/fcitx5-wayland-launcher.desktop ]]; then
+        _cf_desktop="fcitx5-wayland-launcher.desktop"
+      else
+        _cf_desktop="org.fcitx.Fcitx5.desktop"
+      fi
+      ;;
+    ibus)
+      _cf_desktop="org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop"
+      ;;
+    kime)
+      _cf_desktop="kime.desktop"
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+
+  local _cf_dir="$_home/.config/cutefish"
+  local _cf_conf="$_cf_dir/compositor.conf"
+  mkdir -p "$_cf_dir"
+  if [[ -f "$_cf_conf" ]]; then
+    awk -v im="$_cf_desktop" '
+      BEGIN { in_im=0; found_im=0; updated=0 }
+      /^\[InputMethod\]$/ { in_im=1; found_im=1; print; next }
+      /^\[/ {
+        if (in_im && !updated) { print "inputMethod=" im; updated=1 }
+        in_im=0; print; next
+      }
+      in_im && /^inputMethod=/ {
+        if (!updated) { print "inputMethod=" im; updated=1 }
+        next
+      }
+      { print }
+      END {
+        if (in_im && !updated) { print "inputMethod=" im }
+        else if (!found_im) { print ""; print "[InputMethod]"; print "inputMethod=" im }
+      }
+    ' "$_cf_conf" > "${_cf_conf}.tmp" && mv "${_cf_conf}.tmp" "$_cf_conf"
+  else
+    printf '[InputMethod]\ninputMethod=%s\n' "$_cf_desktop" > "$_cf_conf"
+  fi
+  chown -R "$_uid:$_gid" "$_cf_dir" 2>/dev/null || true
+
+  if [[ -n "$_user" && -S "/run/user/$_uid/bus" ]]; then
+    if command -v busctl >/dev/null 2>&1; then
+      run_as_user_sh "$_user" "busctl --user call org.cutefish.InputMethod1 /org/cutefish/InputMethod1 org.cutefish.InputMethod1 setInputMethod s '$_cf_desktop' >/dev/null 2>&1 || true" || true
+    elif command -v gdbus >/dev/null 2>&1; then
+      run_as_user_sh "$_user" "gdbus call --session --dest org.cutefish.InputMethod1 --object-path /org/cutefish/InputMethod1 --method org.cutefish.InputMethod1.setInputMethod '$_cf_desktop' >/dev/null 2>&1 || true" || true
+    fi
+  fi
+  ok "Cutefish Wayland 컴포지터 입력기 설정 완료 ($_cf_desktop)"
+}
+
 cleanup_cutefish_fcitx5_autostart() {
   local _user="$1" _home="$2" _uid="$3" _gid="$4"
   local _adir="$_home/.config/autostart"
@@ -700,6 +765,7 @@ EOF
     run_as_user_sh "$_user" 'systemctl --user disable fcitx5 2>/dev/null || true; systemctl --user daemon-reload 2>/dev/null || true' || true
   fi
   ok "Cutefish Wayland 감지: cutefish-compositor가 fcitx5를 직접 관리하므로 별도 autostart 등록을 생략하고 중복 자동시작을 정리했습니다"
+  configure_cutefish_input_method "fcitx5" "$_home" "$_uid" "$_gid" "$_user" "${SESSION_TYPE:-wayland}" "${DESKTOP:-Cutefish}"
 }
 
 write_fcitx5_env() {
@@ -1163,13 +1229,10 @@ main() {
       _extra_warn="$_kde_warn"
     fi
   fi
-  if [[ "$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")" == "true" ]]; then
-    local _cf_warn=" ⚠️  참고: Cutefish Wayland 컴포지터(cutefish-compositor)는 fcitx5를 기본 내장 관리하고 GTK_IM_MODULE/QT_IM_MODULE을 해제하므로 fcitx5 사용을 권장합니다."
-    if [[ -n "$_extra_warn" ]]; then
-      _extra_warn="${_extra_warn}\n${_cf_warn}"
-    else
-      _extra_warn="$_cf_warn"
-    fi
+  local _cutefish_wayland
+  _cutefish_wayland=$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")
+  if [[ "$_cutefish_wayland" == "true" ]]; then
+    _cfg_summary="${_cfg_summary}\n   - Cutefish Wayland 입력기 자동 전환: $TARGET_HOME/.config/cutefish/compositor.conf ([InputMethod] inputMethod=org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop), im-config -n none 및 중복 autostart 정리"
   fi
 
   confirm_before_changes \
@@ -1298,20 +1361,50 @@ main() {
   log "[3/3] 프레임워크 및 환경변수 설정..."
   local ENV_FILE="$TARGET_HOME/.config/environment.d/ibus.conf"
   mkdir -p "$(dirname "$ENV_FILE")"
-  cat > "$ENV_FILE" <<'EOF'
+  if [[ "$_cutefish_wayland" == "true" ]]; then
+    cat > "$ENV_FILE" <<'EOF'
+# Cutefish Wayland: cutefish-compositor manages IBus Wayland natively (zwp_input_method_v2)
+# Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Cutefish Wayland
+XMODIFIERS=@im=ibus
+EOF
+    local _etc_ibus_re="^[[:space:]]*((GTK|QT)_IM_MODULE=['\"]?ibus['\"]?|INPUT_METHOD=['\"]?ibus['\"]?)[[:space:]]*(#.*)?$"
+    if [[ -f /etc/environment && -w /etc/environment ]] && grep -qE "$_etc_ibus_re" /etc/environment 2>/dev/null; then
+      grep -Ev "$_etc_ibus_re" /etc/environment > /etc/environment.tmp || true
+      cat /etc/environment.tmp > /etc/environment
+      rm -f /etc/environment.tmp
+    fi
+    if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
+      if ! grep -qE "^[[:space:]]*XMODIFIERS=['\"]?@im=ibus['\"]?" /etc/environment 2>/dev/null; then
+        if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
+          printf '\n' >> /etc/environment
+        fi
+        cat >> /etc/environment <<'EOF'
+
+# ibus 환경변수 (XWayland)
+XMODIFIERS=@im=ibus
+EOF
+      fi
+    fi
+  else
+    cat > "$ENV_FILE" <<'EOF'
 GTK_IM_MODULE=ibus
 QT_IM_MODULE=ibus
 XMODIFIERS=@im=ibus
 EOF
-  if [[ "$_ibus_family" == "opensuse" || "$_ibus_family" == "opensuse-transactional" ]]; then
-    echo "INPUT_METHOD=ibus" >> "$ENV_FILE"
+    if [[ "$_ibus_family" == "opensuse" || "$_ibus_family" == "opensuse-transactional" ]]; then
+      echo "INPUT_METHOD=ibus" >> "$ENV_FILE"
+    fi
   fi
   chown -R "$TARGET_UID:$TARGET_GID" "$(dirname "$ENV_FILE")"
 
   case "$_ibus_family" in
     debian|vanilla)
       if [[ "$_ibus_family" == "debian" ]] && command -v im-config >/dev/null 2>&1; then
-        run_as_user_sh "$USER" "im-config -n ibus" 2>/dev/null || warn "im-config -n ibus 실패 (수동으로 입력기를 ibus로 선택하세요)"
+        if [[ "$_cutefish_wayland" == "true" ]]; then
+          run_as_user_sh "$USER" "im-config -n none" 2>/dev/null || true
+        else
+          run_as_user_sh "$USER" "im-config -n ibus" 2>/dev/null || warn "im-config -n ibus 실패 (수동으로 입력기를 ibus로 선택하세요)"
+        fi
       fi
       local XSESSION_FILE="$TARGET_HOME/.xsessionrc"
       if ! grep -q "GTK_IM_MODULE=ibus" "$XSESSION_FILE" 2>/dev/null; then
@@ -1395,7 +1488,32 @@ EOF
       ;;
   esac
 
-  if [[ "$_ibus_family" != "vanilla" && ! "${DESKTOP,,}" == *"gnome"* ]]; then
+  if [[ "$_cutefish_wayland" == "true" ]]; then
+    local ADIR="$TARGET_HOME/.config/autostart"
+    local ADISABLED="$TARGET_HOME/.config/autostart-disabled"
+    local _ib_desk
+    for _ib_desk in ibus-daemon.desktop ibus.desktop ibus-autostart.desktop; do
+      if [[ -f "/etc/xdg/autostart/$_ib_desk" ]]; then
+        mkdir -p "$ADIR"
+        cat > "$ADIR/$_ib_desk" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Disabled Duplicate IBus Autostart
+Hidden=true
+X-GNOME-Autostart-enabled=false
+EOF
+        chown "$TARGET_UID:$TARGET_GID" "$ADIR" "$ADIR/$_ib_desk" 2>/dev/null || true
+      elif [[ -f "$ADIR/$_ib_desk" ]]; then
+        mkdir -p "$ADISABLED"
+        mv -f "$ADIR/$_ib_desk" "$ADISABLED/$_ib_desk"
+        chown "$TARGET_UID:$TARGET_GID" "$ADISABLED" "$ADISABLED/$_ib_desk" 2>/dev/null || true
+      fi
+    done
+    if command -v systemctl >/dev/null 2>&1; then
+      run_as_user_sh "$USER" 'systemctl --user disable ibus 2>/dev/null || true; systemctl --user daemon-reload 2>/dev/null || true' || true
+    fi
+    configure_cutefish_input_method "ibus" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$USER" "$SESSION_TYPE" "$DESKTOP"
+  elif [[ "$_ibus_family" != "vanilla" && ! "${DESKTOP,,}" == *"gnome"* ]]; then
     local ADIR="$TARGET_HOME/.config/autostart"
     mkdir -p "$ADIR"
     cat > "$ADIR/ibus-daemon.desktop" <<'EOF'

@@ -675,6 +675,71 @@ is_cutefish_wayland() {
   fi
 }
 
+configure_cutefish_input_method() {
+  local _target_ime="$1" _home="$2" _uid="$3" _gid="$4" _user="$5"
+  local _session="${6:-${SESSION_TYPE:-}}" _desk="${7:-${DESKTOP:-}}"
+  if [[ "$(is_cutefish_wayland "$_session" "$_desk")" != "true" ]]; then
+    return 0
+  fi
+
+  local _cf_desktop=""
+  case "$_target_ime" in
+    fcitx5)
+      if [[ -f /usr/share/applications/org.fcitx.Fcitx5.desktop ]]; then
+        _cf_desktop="org.fcitx.Fcitx5.desktop"
+      elif [[ -f /usr/share/applications/fcitx5-wayland-launcher.desktop ]]; then
+        _cf_desktop="fcitx5-wayland-launcher.desktop"
+      else
+        _cf_desktop="org.fcitx.Fcitx5.desktop"
+      fi
+      ;;
+    ibus)
+      _cf_desktop="org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop"
+      ;;
+    kime)
+      _cf_desktop="kime.desktop"
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+
+  local _cf_dir="$_home/.config/cutefish"
+  local _cf_conf="$_cf_dir/compositor.conf"
+  mkdir -p "$_cf_dir"
+  if [[ -f "$_cf_conf" ]]; then
+    awk -v im="$_cf_desktop" '
+      BEGIN { in_im=0; found_im=0; updated=0 }
+      /^\[InputMethod\]$/ { in_im=1; found_im=1; print; next }
+      /^\[/ {
+        if (in_im && !updated) { print "inputMethod=" im; updated=1 }
+        in_im=0; print; next
+      }
+      in_im && /^inputMethod=/ {
+        if (!updated) { print "inputMethod=" im; updated=1 }
+        next
+      }
+      { print }
+      END {
+        if (in_im && !updated) { print "inputMethod=" im }
+        else if (!found_im) { print ""; print "[InputMethod]"; print "inputMethod=" im }
+      }
+    ' "$_cf_conf" > "${_cf_conf}.tmp" && mv "${_cf_conf}.tmp" "$_cf_conf"
+  else
+    printf '[InputMethod]\ninputMethod=%s\n' "$_cf_desktop" > "$_cf_conf"
+  fi
+  chown -R "$_uid:$_gid" "$_cf_dir" 2>/dev/null || true
+
+  if [[ -n "$_user" && -S "/run/user/$_uid/bus" ]]; then
+    if command -v busctl >/dev/null 2>&1; then
+      run_as_user_sh "$_user" "busctl --user call org.cutefish.InputMethod1 /org/cutefish/InputMethod1 org.cutefish.InputMethod1 setInputMethod s '$_cf_desktop' >/dev/null 2>&1 || true" || true
+    elif command -v gdbus >/dev/null 2>&1; then
+      run_as_user_sh "$_user" "gdbus call --session --dest org.cutefish.InputMethod1 --object-path /org/cutefish/InputMethod1 --method org.cutefish.InputMethod1.setInputMethod '$_cf_desktop' >/dev/null 2>&1 || true" || true
+    fi
+  fi
+  ok "Cutefish Wayland 컴포지터 입력기 설정 완료 ($_cf_desktop)"
+}
+
 cleanup_cutefish_fcitx5_autostart() {
   local _user="$1" _home="$2" _uid="$3" _gid="$4"
   local _adir="$_home/.config/autostart"
@@ -702,6 +767,7 @@ EOF
     run_as_user_sh "$_user" 'systemctl --user disable fcitx5 2>/dev/null || true; systemctl --user daemon-reload 2>/dev/null || true' || true
   fi
   ok "Cutefish Wayland 감지: cutefish-compositor가 fcitx5를 직접 관리하므로 별도 autostart 등록을 생략하고 중복 자동시작을 정리했습니다"
+  configure_cutefish_input_method "fcitx5" "$_home" "$_uid" "$_gid" "$_user" "${SESSION_TYPE:-wayland}" "${DESKTOP:-Cutefish}"
 }
 
 write_fcitx5_env() {
