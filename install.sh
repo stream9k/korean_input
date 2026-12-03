@@ -8,7 +8,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.2"
+SCRIPT_VERSION="1.7.3"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
@@ -947,6 +947,12 @@ detect_family() {
   fi
   if command -v guix >/dev/null 2>&1 || [[ "$os_id" == "guix" ]]; then
     echo "guix"; return
+  fi
+  if [[ "$os_id" == "lordos" ]] || \
+     command -v lord-server >/dev/null 2>&1 || \
+     command -v lord-sessiond >/dev/null 2>&1 || \
+     [[ -f /lib/systemd/system/lordos.service || -f /usr/lib/systemd/system/lordos.service ]]; then
+    echo "lordos"; return
   fi
   case "$os_id" in
     rhel|almalinux|rocky|centos|oreon)
@@ -2417,6 +2423,20 @@ main() {
 
   local FAMILY
   FAMILY=$(detect_family)
+
+  if [[ "$FAMILY" == "lordos" ]]; then
+    echo
+    echo "============================================================"
+    if [[ "$IS_KO" == "true" ]]; then
+      echo " ℹ️  LordOS는 자체 Wayland 컴포지터(lord-server)에 한글 입력기가 내장되어 있으며, 외부 입력기(fcitx5/ibus/kime)는 보안상 지원되지 않습니다."
+      echo " 👉 별도 설치 없이 LordOS 설정(Settings → Language & Region / Keyboard)의 내장 한글 입력을 사용하세요. (한글 글꼴만 필요 시: sudo apt install fonts-noto-cjk)"
+    else
+      echo " ℹ️  LordOS includes a built-in Hangul IME in lord-server and intentionally does not support external IMEs (fcitx5/ibus/kime)."
+      echo " 👉 Use the built-in Korean input under LordOS Settings (Language & Region / Keyboard) instead. (Korean fonts only: sudo apt install fonts-noto-cjk)"
+    fi
+    echo "============================================================"
+    exit 0
+  fi
 
   if [[ "$FAMILY" == "rhel-family" ]]; then
     RECOMMENDED_IME="ibus"

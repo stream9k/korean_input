@@ -4,7 +4,7 @@
 
 set -eu
 
-SCRIPT_VERSION="1.7.2"
+SCRIPT_VERSION="1.7.3"
 LOG_FILE="/var/log/install-hangul-chimera-linux.log"
 
 LOG_ENABLED=false

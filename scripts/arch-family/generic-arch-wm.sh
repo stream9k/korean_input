@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.2"
+SCRIPT_VERSION="1.7.3"
 LOG_FILE="/var/log/install-hangul-generic-arch-wm.log"
 
 LOG_ENABLED=false

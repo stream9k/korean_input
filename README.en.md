@@ -75,6 +75,7 @@ Representative one-liners from our **198 pre-generated scripts across 20 familie
 
 * **Debian / Ubuntu Family (75 scripts)**: Mint, LMDE, Ubuntu, Kubuntu, Debian, Pop!_OS, Zorin OS, elementary OS, Sparky, Bodhi, Peppermint, Voyager, BunsenLabs, MX Linux, Kali, Parrot, Q4OS, etc.
   * *Note (Q4OS)*: The default **Trinity (TDE)** edition works out of the box with its built-in `kxkb`, so keeping `kxkb` without running the script is recommended; use the script only on the **Plasma (KDE)** edition.
+  * *Note (LordOS)*: Its custom Wayland compositor (`lord-server`) includes a built-in Hangul IME and does not support external IMEs (`fcitx5`/`ibus`/`kime`), so use the built-in Korean input in LordOS Settings without running the script.
 * **Arch Family (41 scripts)**: Arch Linux, EndeavourOS, Garuda, Manjaro, CachyOS, Mabox, Artix, BigLinux, Archcraft, etc.
 * **Fedora Family (17 scripts)**: Fedora Workstation (GNOME), KDE Spin, Xfce, Nobara, Ultramarine, Qubes OS (TemplateVM), etc.
 * **Immutable OS Family (9 scripts)**: Bazzite, Fedora Silverblue/Kinoite, SteamOS 3.x, Vanilla OS, etc.
