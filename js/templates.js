@@ -2237,7 +2237,7 @@ const SCRIPT_TEMPLATES = {
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 BACKUP_DIR="/root/hangul-backup-$(date +%Y%m%d-%H%M%S)"
 ${PREFLIGHT_COMMON_BASH}
@@ -2481,7 +2481,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2670,7 +2670,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2864,7 +2864,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3107,6 +3107,7 @@ main "$@"
       : `# 4. (fcitx5) KDE 시스템 설정 → 키보드 → 가상 키보드 → Fcitx 5 선택 후 fcitx5-configtool 로 Hangul 추가`;
     return `# ${params.distroName} ${params.editionLabel} - 한글 입력기 설정 (configuration.nix)
 # 이 파일은 실행 스크립트가 아닙니다. 아래 중 원하는 입력기(택 1)를 /etc/nixos/configuration.nix 에 병합하세요.
+# ⚠️ 주의: 반드시 configuration.nix 파일 맨 마지막 닫는 중괄호 '}' 안쪽(위쪽)에 붙여넣으세요.
 ${nixbookNote}
 { config, pkgs, ... }:
 
@@ -3162,11 +3163,12 @@ ${waylandFrontendLine}
   # };
 
   # 3. 폰트 (한글 렌더링)
+  # ⚠️ 주의: 같은 파일 위쪽에 이미 fonts.packages = ... 줄이 있다면 중복 정의 에러가 나므로, 기존 리스트 안에 noto-fonts-cjk-sans 만 추가하세요.
   fonts.packages = with pkgs; [ noto-fonts-cjk-sans noto-fonts-color-emoji ];
 }
 
 # ─── 적용 방법 ───
-# 1. 위 내용을 /etc/nixos/configuration.nix 에 병합
+# 1. 위 내용을 /etc/nixos/configuration.nix 의 마지막 '}' 안쪽(위쪽)에 병합
 # 2. sudo nixos-rebuild switch
 # 3. 재부팅 또는 재로그인
 ${step4Note}
@@ -3180,7 +3182,7 @@ ${step4Note}
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3719,7 +3721,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-ibus-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -4185,7 +4187,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-kime-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5409,7 +5411,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5561,7 +5563,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5738,7 +5740,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5874,7 +5876,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6039,7 +6041,7 @@ main "$@"
 
 set -eu
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_SH}
 require_root() { [ "$(id -u)" -eq 0 ] || err "root 권한 필요: sudo sh $0"; }
@@ -6186,7 +6188,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6351,7 +6353,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6518,7 +6520,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6703,7 +6705,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6871,7 +6873,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7036,7 +7038,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7202,7 +7204,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }

@@ -8,7 +8,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
@@ -2484,6 +2484,8 @@ main() {
     if [[ "$IS_KO" == "true" ]]; then
       echo " ℹ️  NixOS는 선언적 OS이므로 스크립트로 패키지를 직접 설치하지 않습니다."
       echo " /etc/nixos/configuration.nix 에 원하는 입력기 설정(택 1)을 병합하세요:"
+      echo " ⚠️  주의: 반드시 파일 맨 마지막 닫는 중괄호 '}' 안쪽(위쪽)에 붙여넣으세요."
+      echo " ⚠️  주의: 파일 위쪽에 이미 'fonts.packages = ...' 줄이 있다면 중복 정의 에러가 나므로, 기존 리스트 안에 noto-fonts-cjk-sans 만 추가하세요."
       if [[ "$_is_nixbook" == "true" ]]; then
         echo " 📌 Nixbook 감지됨: /etc/nixbook/ 아래 파일은 자동 업데이트로 덮어쓰이므로 /etc/nixos/configuration.nix 에 병합하세요."
       fi
@@ -2519,6 +2521,8 @@ main() {
       echo " 적용: sudo nixos-rebuild switch (이후 재로그인/재부팅)"
     else
       echo " ℹ️  NixOS uses declarative configuration. Merge one IME block into /etc/nixos/configuration.nix:"
+      echo " ⚠️  Note: Paste inside (above) the final closing brace '}' of configuration.nix."
+      echo " ⚠️  Note: If 'fonts.packages = ...' already exists earlier in the file, add noto-fonts-cjk-sans to the existing list instead of duplicating it."
       if [[ "$_is_nixbook" == "true" ]]; then
         echo " 📌 Nixbook detected: files under /etc/nixbook/ are overwritten by auto-updates — merge into /etc/nixos/configuration.nix."
       fi

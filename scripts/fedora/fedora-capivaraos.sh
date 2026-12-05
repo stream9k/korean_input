@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.4"
+SCRIPT_VERSION="1.7.5"
 LOG_FILE="/var/log/install-hangul-fedora-capivaraos.log"
 
 LOG_ENABLED=false

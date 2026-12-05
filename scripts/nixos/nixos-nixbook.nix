@@ -1,5 +1,6 @@
 # NixOS Nixbook (NixOS 기반 · Cinnamon) - 한글 입력기 설정 (configuration.nix)
 # 이 파일은 실행 스크립트가 아닙니다. 아래 중 원하는 입력기(택 1)를 /etc/nixos/configuration.nix 에 병합하세요.
+# ⚠️ 주의: 반드시 configuration.nix 파일 맨 마지막 닫는 중괄호 '}' 안쪽(위쪽)에 붙여넣으세요.
 # 참고(Nixbook): /etc/nixbook/ 아래 파일은 자동 업데이트 시 덮어쓰이므로 반드시 /etc/nixos/configuration.nix 에 병합하세요.
 
 { config, pkgs, ... }:
@@ -56,11 +57,12 @@
   # };
 
   # 3. 폰트 (한글 렌더링)
+  # ⚠️ 주의: 같은 파일 위쪽에 이미 fonts.packages = ... 줄이 있다면 중복 정의 에러가 나므로, 기존 리스트 안에 noto-fonts-cjk-sans 만 추가하세요.
   fonts.packages = with pkgs; [ noto-fonts-cjk-sans noto-fonts-color-emoji ];
 }
 
 # ─── 적용 방법 ───
-# 1. 위 내용을 /etc/nixos/configuration.nix 에 병합
+# 1. 위 내용을 /etc/nixos/configuration.nix 의 마지막 '}' 안쪽(위쪽)에 병합
 # 2. sudo nixos-rebuild switch
 # 3. 재부팅 또는 재로그인
 # 4. (fcitx5) 재로그인 후 fcitx5-configtool 로 Hangul 추가 (Nixbook 기본 Cinnamon 환경)
