@@ -8,7 +8,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
@@ -188,14 +188,14 @@ detect_desktop() {
 }
 
 detect_session_type() {
-  local user="$1"
-  local uid="$2"
+  local user="${1:-}"
+  local uid="${2:-}"
   local st="${XDG_SESSION_TYPE:-}"
   if [[ -n "$st" && "$st" != "unspecified" && "$st" != "tty" ]]; then
     echo "$st"
     return
   fi
-  if command -v loginctl >/dev/null 2>&1; then
+  if [[ -n "$user" ]] && command -v loginctl >/dev/null 2>&1; then
     local sid
     for sid in $(loginctl list-sessions --no-legend 2>/dev/null | awk -v u="$user" '$3==u {print $1}' || true); do
       st=$(loginctl show-session "$sid" -p Type --value 2>/dev/null || true)
@@ -205,7 +205,7 @@ detect_session_type() {
       fi
     done
   fi
-  if ls "/run/user/$uid"/wayland-* >/dev/null 2>&1 || [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+  if { [[ -n "$uid" ]] && ls "/run/user/$uid"/wayland-* >/dev/null 2>&1; } || [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
     echo "wayland"
     return
   fi
@@ -2472,13 +2472,21 @@ main() {
   fi
 
   if [[ "$FAMILY" == "nixos" ]]; then
-    local _nix_session
-    _nix_session=$(detect_session_type)
+    local _nix_user="" _nix_uid="" _nix_session _is_nixbook="false"
+    _nix_user=$(detect_user 2>/dev/null || true)
+    [[ -n "$_nix_user" ]] && _nix_uid=$(id -u "$_nix_user" 2>/dev/null || true)
+    _nix_session=$(detect_session_type "$_nix_user" "$_nix_uid")
+    if [[ -d /etc/nixbook ]] || grep -q '/etc/nixbook/' /etc/nixos/configuration.nix 2>/dev/null; then
+      _is_nixbook="true"
+    fi
     echo
     echo "============================================================"
     if [[ "$IS_KO" == "true" ]]; then
       echo " ℹ️  NixOS는 선언적 OS이므로 스크립트로 패키지를 직접 설치하지 않습니다."
       echo " /etc/nixos/configuration.nix 에 원하는 입력기 설정(택 1)을 병합하세요:"
+      if [[ "$_is_nixbook" == "true" ]]; then
+        echo " 📌 Nixbook 감지됨: /etc/nixbook/ 아래 파일은 자동 업데이트로 덮어쓰이므로 /etc/nixos/configuration.nix 에 병합하세요."
+      fi
       echo
       echo " [1] fcitx5 (fcitx5-hangul, 권장):"
       echo "   i18n.inputMethod.enable = true;"
@@ -2511,6 +2519,9 @@ main() {
       echo " 적용: sudo nixos-rebuild switch (이후 재로그인/재부팅)"
     else
       echo " ℹ️  NixOS uses declarative configuration. Merge one IME block into /etc/nixos/configuration.nix:"
+      if [[ "$_is_nixbook" == "true" ]]; then
+        echo " 📌 Nixbook detected: files under /etc/nixbook/ are overwritten by auto-updates — merge into /etc/nixos/configuration.nix."
+      fi
       echo
       echo " [1] fcitx5 (fcitx5-hangul, recommended):"
       echo "   i18n.inputMethod.enable = true;"

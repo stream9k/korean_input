@@ -2237,7 +2237,7 @@ const SCRIPT_TEMPLATES = {
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 BACKUP_DIR="/root/hangul-backup-$(date +%Y%m%d-%H%M%S)"
 ${PREFLIGHT_COMMON_BASH}
@@ -2481,7 +2481,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2670,7 +2670,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2864,7 +2864,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3095,12 +3095,19 @@ main "$@"
   // ─── NixOS ───
   "nixos": (params) => {
     const isWaylandEdition = ["kde", "gnome", "hyprland", "sway"].includes(params.editionKey);
+    const isNixbook = params.editionKey === "nixbook";
     const waylandFrontendLine = isWaylandEdition
       ? `      waylandFrontend = true; # Wayland(${params.editionLabel}) 네이티브 입력 지원`
       : `      # waylandFrontend = true; # Wayland 세션 사용 시 주석 해제`;
+    const nixbookNote = isNixbook
+      ? `# 참고(Nixbook): /etc/nixbook/ 아래 파일은 자동 업데이트 시 덮어쓰이므로 반드시 /etc/nixos/configuration.nix 에 병합하세요.\n`
+      : "";
+    const step4Note = isNixbook
+      ? `# 4. (fcitx5) 재로그인 후 fcitx5-configtool 로 Hangul 추가 (Nixbook 기본 Cinnamon 환경)`
+      : `# 4. (fcitx5) KDE 시스템 설정 → 키보드 → 가상 키보드 → Fcitx 5 선택 후 fcitx5-configtool 로 Hangul 추가`;
     return `# ${params.distroName} ${params.editionLabel} - 한글 입력기 설정 (configuration.nix)
 # 이 파일은 실행 스크립트가 아닙니다. 아래 중 원하는 입력기(택 1)를 /etc/nixos/configuration.nix 에 병합하세요.
-
+${nixbookNote}
 { config, pkgs, ... }:
 
 {
@@ -3162,7 +3169,7 @@ ${waylandFrontendLine}
 # 1. 위 내용을 /etc/nixos/configuration.nix 에 병합
 # 2. sudo nixos-rebuild switch
 # 3. 재부팅 또는 재로그인
-# 4. (fcitx5) KDE 시스템 설정 → 키보드 → 가상 키보드 → Fcitx 5 선택 후 fcitx5-configtool 로 Hangul 추가
+${step4Note}
 `;
   },
 
@@ -3173,7 +3180,7 @@ ${waylandFrontendLine}
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3712,7 +3719,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-ibus-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -4178,7 +4185,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-kime-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5402,7 +5409,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5554,7 +5561,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5731,7 +5738,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5867,7 +5874,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6032,7 +6039,7 @@ main "$@"
 
 set -eu
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_SH}
 require_root() { [ "$(id -u)" -eq 0 ] || err "root 권한 필요: sudo sh $0"; }
@@ -6179,7 +6186,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6344,7 +6351,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6511,7 +6518,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6696,7 +6703,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6864,7 +6871,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7029,7 +7036,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7195,7 +7202,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.3"
+SCRIPT_VERSION="1.7.4"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }

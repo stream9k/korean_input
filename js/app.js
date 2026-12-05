@@ -229,6 +229,8 @@ function tLabel(str) {
     .replace("(불변 GNOME)", "(Immutable GNOME)")
     .replace("(불변 Debian)", "(Immutable Debian)")
     .replace("(불변 OS)", "(Immutable OS)")
+    .replace("(NixOS 기반 · Cinnamon)", "(NixOS-based · Cinnamon)")
+    .replace("(NixOS 기반 게이밍)", "(NixOS-based Gaming)")
     .replace("(함수형, 설정 파일 기반)", "(Functional, Declarative)")
     .replace("(GNU 함수형)", "(GNU Functional)")
     .replace("(소스 기반)", "(Source-based)")

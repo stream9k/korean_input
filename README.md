@@ -51,7 +51,7 @@ wget -qO- https://raw.githubusercontent.com/stream9k/korean_input/main/install.s
 
 ## 📌 주요 배포판별 전용 명령어
 
-자동 감지 대신 특정 배포판 전용 스크립트를 바로 실행하려면 아래 명령어를 사용하세요. (전체 20개 패밀리, 198개 스크립트 지원)
+자동 감지 대신 특정 배포판 전용 스크립트를 바로 실행하려면 아래 명령어를 사용하세요. (전체 20개 패밀리, 199개 스크립트 지원)
 
 | 배포판 | 데스크톱 / 에디션 | 입력기 | 전용 원라인 명령어 |
 |:---|:---|:---|:---|
@@ -70,7 +70,7 @@ wget -qO- https://raw.githubusercontent.com/stream9k/korean_input/main/install.s
 | **NixOS** | GNOME / KDE 등 | `fcitx5` | [scripts/nixos/](scripts/nixos/) 설정 조각을 `configuration.nix`에 병합 |
 
 <details>
-<summary>📂 전체 지원 배포판 및 198개 스크립트 목록 펼치기</summary>
+<summary>📂 전체 지원 배포판 및 199개 스크립트 목록 펼치기</summary>
 
 * **Debian / Ubuntu 계열 (75개)**: Mint, LMDE, Ubuntu, Kubuntu, Debian, Pop!_OS, Zorin OS, elementary OS, Sparky, Bodhi, Peppermint, Voyager, BunsenLabs, MX Linux, Kali, Parrot, Q4OS 등
   * *참고(Q4OS)*: 기본 **Trinity(TDE)** 에디션은 자체 `kxkb` 한글 입력이 바로 작동하므로 스크립트 없이 기본 사용을 권장하며, **Plasma(KDE)** 에디션에서만 스크립트를 사용하세요.
@@ -79,7 +79,7 @@ wget -qO- https://raw.githubusercontent.com/stream9k/korean_input/main/install.s
 * **Fedora 계열 (17개)**: Fedora Workstation(GNOME), KDE Spin, Xfce, Nobara, Ultramarine, Qubes OS(TemplateVM) 등
 * **불변(Immutable) OS 계열 (9개)**: Bazzite, Fedora Silverblue/Kinoite, SteamOS 3.x, Vanilla OS 등
 * **openSUSE 계열 (9개)**: Tumbleweed, Leap, MicroOS, Slowroll, Aeon 등
-* **NixOS 계열 (6개)**: GNOME, KDE, Hyprland, Sway, Minimal 등
+* **NixOS 계열 (7개)**: GNOME, KDE, Hyprland, Sway, Minimal, GLF OS, Nixbook
 * **엔터프라이즈 RHEL 계열 (5개)**: RHEL, Rocky Linux, AlmaLinux, CentOS Stream, Oreon (`ibus-hangul` 표준 구성)
 * **독립/경량 배포판 (24개)**: Void Linux, Alpine Linux, Solus, Gentoo, Mageia, KaOS, Guix 등
 * **fcitx5-hangul 강제 선택 범용 입력기 (4개)**: 표준 `fcitx5-hangul` 계열별 범용 스크립트 (Debian/Ubuntu, Fedora, Arch, openSUSE — IBus 기본 배포판에서도 강제 전환 가능)
@@ -176,7 +176,7 @@ sudo bash install.sh
 
 * **`index.html` & `js/{data,templates,app}.js`**: 빌드 도구 없는 정적 HTML + 모듈형 JS 웹 생성기 (한국어/영어 다국어 지원, `DISTRO_DATA` 및 `SCRIPT_TEMPLATES` 내장)
 * **`install.sh`**: 18개 배포판 패밀리를 자동 감지하고 권장 입력기(`fcitx5-hangul` / RHEL: `ibus-hangul`) 및 선택적 `ibus` 전환을 지원하는 만능 올인원 스크립트
-* **`generate_scripts.js` & `scripts/`**: `js/data.js`·`js/templates.js`를 기반으로 `scripts/<family>/` 아래 198개 배포판별 `.sh` / `.nix` 파일을 일괄 생성
+* **`generate_scripts.js` & `scripts/`**: `js/data.js`·`js/templates.js`를 기반으로 `scripts/<family>/` 아래 199개 배포판별 `.sh` / `.nix` 파일을 일괄 생성
 
 <details>
 <summary>📋 20개 패밀리별 구현 차이 및 미지원 OS 40종 기준 펼치기</summary>
@@ -189,7 +189,7 @@ sudo bash install.sh
 | **fedora** | Fedora 40/41/42, Nobara, Ultramarine, RakuOS, Qubes VM, CapivaraOS, Ludora | `dnf` | `alternatives --set xinputrc` + `sed`로 xinputrc 패치 | `~/.bash_profile` 또는 `~/.profile` | `systemctl --user disable ibus` 필수, KDE는 Virtual Keyboard 별도 설정 필요 |
 | **arch-family** | Arch, Manjaro, EndeavourOS, Garuda, CachyOS, Omarchy, Artix, BigLinux, pearOS, Bluestar, ML4W, Archcraft, TROMjaro, blendOS 등 | `pacman` | 수동 (환경변수만) | `/etc/environment` (시스템 와이드) + `~/.config/environment.d/` | `fcitx5-im` 메타패키지, `systemctl --user enable fcitx5` 권장 |
 | **opensuse** | openSUSE Leap/Tumbleweed/MicroOS/Slowroll/Aeon | `zypper` / `transactional-update` | `alternatives` + `sed` 패치 | `~/.bash_profile` | `transactional-update` 자동 분기 (Aeon/MicroOS 지원) |
-| **nixos** | NixOS, Abora, GLF OS | `nix` | 선언적 (`configuration.nix`) | `environment.sessionVariables` | **스크립트 아님**, Nix 설정 조각 제공 |
+| **nixos** | NixOS, Abora, GLF OS, Nixbook | `nix` | 선언적 (`configuration.nix`) | `environment.sessionVariables` | **스크립트 아님**, Nix 설정 조각 제공 |
 | **fedora-atomic** | Bazzite, Aurora, Fedora Silverblue/Kinoite, butrelinux, Margine | `rpm-ostree` | 환경변수 + 레이어링 | `~/.config/environment.d/fcitx5.conf` | 불변 OS, 설치 후 **재부팅 필수** |
 | **steamos** | SteamOS 3.x (Steam Deck) | `pacman` | 수동 (readonly 임시 해제) | `/etc/environment` | `steamos-readonly disable/enable` 자동 처리 |
 | **rhel-family** | AlmaLinux, Rocky, RHEL, CentOS Stream, Oreon | `dnf` | `ibus-hangul` + `gsettings` | `~/.config/environment.d/ibus.conf` + `~/.bash_profile` | 공식 저장소 표준(`ibus-hangul`) 기준 구성 |

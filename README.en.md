@@ -52,7 +52,7 @@ The Web Generator offers two execution choices:
 
 ## 📌 Distro-Specific One-Liners
 
-Representative one-liners from our **198 pre-generated scripts across 20 families**:
+Representative one-liners from our **199 pre-generated scripts across 20 families**:
 
 | Distro | Desktop / Edition | IME | One-Line Command |
 |:---|:---|:---|:---|
@@ -71,7 +71,7 @@ Representative one-liners from our **198 pre-generated scripts across 20 familie
 | **NixOS** | GNOME / KDE | `fcitx5` | Merge snippet from [scripts/nixos/](scripts/nixos/) into `configuration.nix` |
 
 <details>
-<summary>📂 View full list of 198 supported scripts and distro families</summary>
+<summary>📂 View full list of 199 supported scripts and distro families</summary>
 
 * **Debian / Ubuntu Family (75 scripts)**: Mint, LMDE, Ubuntu, Kubuntu, Debian, Pop!_OS, Zorin OS, elementary OS, Sparky, Bodhi, Peppermint, Voyager, BunsenLabs, MX Linux, Kali, Parrot, Q4OS, etc.
   * *Note (Q4OS)*: The default **Trinity (TDE)** edition works out of the box with its built-in `kxkb`, so keeping `kxkb` without running the script is recommended; use the script only on the **Plasma (KDE)** edition.
@@ -80,7 +80,7 @@ Representative one-liners from our **198 pre-generated scripts across 20 familie
 * **Fedora Family (17 scripts)**: Fedora Workstation (GNOME), KDE Spin, Xfce, Nobara, Ultramarine, Qubes OS (TemplateVM), etc.
 * **Immutable OS Family (9 scripts)**: Bazzite, Fedora Silverblue/Kinoite, SteamOS 3.x, Vanilla OS, etc.
 * **openSUSE Family (9 scripts)**: Tumbleweed, Leap, MicroOS, Slowroll, Aeon, etc.
-* **NixOS Family (6 scripts)**: GNOME, KDE, Hyprland, Sway, Minimal, etc.
+* **NixOS Family (7 scripts)**: GNOME, KDE, Hyprland, Sway, Minimal, GLF OS, Nixbook
 * **Enterprise RHEL Family (5 scripts)**: RHEL, Rocky Linux, AlmaLinux, CentOS Stream, Oreon (`ibus-hangul` standard stack)
 * **Independent / Lightweight (24 scripts)**: Void Linux, Alpine Linux, Solus, Gentoo, Mageia, KaOS, Guix, etc.
 * **fcitx5-hangul Forced Universal IME (4 scripts)**: Standard `fcitx5-hangul` family-generic scripts for Debian/Ubuntu, Fedora, Arch, openSUSE (switches away from default IBus)

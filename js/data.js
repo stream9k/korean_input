@@ -231,7 +231,8 @@ const DISTRO_DATA = {
       hyprland: { label: "Hyprland", status: "beta", script: "nixos-hyprland" },
       sway: { label: "Sway", status: "beta", script: "nixos-sway" },
       minimal: { label: "Minimal (서버/헤드리스)", status: "experimental", script: "nixos-minimal" },
-      glf: { label: "GLF OS (NixOS 기반 게이밍)", status: "beta", script: "nixos-glf" }
+      glf: { label: "GLF OS (NixOS 기반 게이밍)", status: "beta", script: "nixos-glf" },
+      nixbook: { label: "Nixbook (NixOS 기반 · Cinnamon)", status: "beta", script: "nixos-nixbook" }
     },
     defaultEdition: "gnome"
   },
@@ -713,7 +714,8 @@ function getScriptId(distroKey, editionKey) {
       hyprland: "nixos-hyprland",
       sway: "nixos-sway",
       minimal: "nixos-minimal",
-      glf: "nixos-glf"
+      glf: "nixos-glf",
+      nixbook: "nixos-nixbook"
     },
     mx: {
       xfce: "mx-xfce",
@@ -1088,6 +1090,7 @@ const KOREAN_ALIASES = {
   "카오스": "kaos",
   "바닐라": "vanilla",
   "닉스": "nixos",
+  "닉스북": "nixos nixbook",
   "스팀": "steamos",
   "덱": "steamos deck",
   "턱시도": "tuxedo",
