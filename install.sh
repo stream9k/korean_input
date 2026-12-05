@@ -8,12 +8,13 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
 CLI_IME=""
 RECOMMENDED_IME=""
+IS_ANTIX="false"
 SELECTED_IME=""
 CAN_USE_FCITX5="false"
 CAN_USE_IBUS="false"
@@ -175,7 +176,7 @@ detect_desktop() {
   d=$(run_as_user_sh "$user" 'printf "%s\n" "${XDG_CURRENT_DESKTOP:-}"' 2>/dev/null | head -n 1 || true)
   [[ -n "$d" ]] && { echo "$d"; return; }
   if [[ -n "$uid" ]] && command -v pgrep >/dev/null 2>&1; then
-    for wm in openbox bspwm i3 sway Hyprland; do
+    for wm in openbox bspwm i3 sway Hyprland icewm fluxbox jwm; do
       if pgrep -u "$uid" -x "$wm" >/dev/null 2>&1; then
         echo "$wm"; return
       fi
@@ -388,10 +389,14 @@ print_preflight_summary_and_confirm() {
     local alt_imes=()
     if [[ "$SELECTED_IME" == "ibus" ]]; then
       if [[ "$RECOMMENDED_IME" == "ibus" ]]; then
-        if [[ "$CAN_USE_KIME" == "true" ]]; then
-          ime_display=$(msg "ibus-hangul (RHEL 계열 권장 / kime 변경 가능)" "ibus-hangul (recommended for RHEL / switchable to kime)")
+        if [[ "$family" == "rhel-family" ]]; then
+          if [[ "$CAN_USE_KIME" == "true" ]]; then
+            ime_display=$(msg "ibus-hangul (RHEL 계열 권장 / kime 변경 가능)" "ibus-hangul (recommended for RHEL / switchable to kime)")
+          else
+            ime_display=$(msg "ibus-hangul (RHEL 계열 권장)" "ibus-hangul (recommended for RHEL)")
+          fi
         else
-          ime_display=$(msg "ibus-hangul (RHEL 계열 권장)" "ibus-hangul (recommended for RHEL)")
+          ime_display=$(msg "ibus-hangul (antiX 권장 / fcitx5·kime 변경 가능)" "ibus-hangul (recommended for antiX / switchable to fcitx5/kime)")
         fi
       else
         ime_display=$(msg "ibus-hangul (사용자 선택 / 기본 권장: fcitx5-hangul)" "ibus-hangul (user selected / recommended: fcitx5-hangul)")
@@ -482,11 +487,11 @@ print_preflight_summary_and_confirm() {
       case "$family" in
         debian-family)
           pkg_summary=$(msg \
-            "   - apt-get update && apt-get install: ibus, ibus-hangul, im-config, fonts-noto-cjk (+ ibus-gtk3/gtk4 사용 가능 시)" \
-            "   - apt-get update && apt-get install: ibus, ibus-hangul, im-config, fonts-noto-cjk (+ ibus-gtk3/gtk4 if available)")
+            "   - apt-get update && apt-get install: ibus, ibus-hangul, im-config, fonts-noto-cjk (+ ibus-gtk/gtk3/gtk4 사용 가능 시)" \
+            "   - apt-get update && apt-get install: ibus, ibus-hangul, im-config, fonts-noto-cjk (+ ibus-gtk/gtk3/gtk4 if available)")
           cfg_summary=$(msg \
-            "   - im-config -n ibus 적용 및 ibus write-cache\n   - GNOME 입력 소스('hangul') 및 preload-engines 등록(gsettings), fcitx5 사용자 서비스 비활성화\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xsessionrc\n   - 첫 로그인 1회 안내 등록" \
-            "   - Run im-config -n ibus and ibus write-cache\n   - Configure GNOME input sources ('hangul') & preload-engines (gsettings), disable fcitx5 user service\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xsessionrc\n   - One-shot first-login guide")
+            "   - im-config -n ibus 적용 및 ibus write-cache\n   - GNOME/ibus 입력 소스('hangul') 및 preload-engines 등록(gsettings), fcitx5 사용자 서비스 비활성화\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xsessionrc, /etc/environment (비-GNOME/non-systemd)\n   - 비-GNOME/WM 자동시작 및 첫 로그인 1회 안내 등록" \
+            "   - Run im-config -n ibus and ibus write-cache\n   - Configure GNOME/ibus input sources ('hangul') & preload-engines (gsettings), disable fcitx5 user service\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xsessionrc, /etc/environment (non-GNOME/non-systemd)\n   - Non-GNOME/WM autostart and one-shot first-login guide")
           ;;
         vanilla)
           pkg_summary="   - abroot pkg add: ibus, ibus-hangul, im-config, fonts-noto-cjk"
@@ -1156,13 +1161,16 @@ EOF
 
 ensure_wm_config_snippet() {
   local target_home="$1" uid="$2" gid="$3" desktop="$4"
-  local wm_name="$5" cfg_rel="$6" default_src="$7" guard_re="$8" snippet="$9" make_exec="${10:-false}"
+  local wm_name="$5" cfg_rel="$6" default_src="$7" guard_re="$8" snippet="$9" make_exec="${10:-false}" before_re="${11:-}" allow_create="${12:-true}"
 
   local cfg_path="$target_home/$cfg_rel"
   local cfg_dir
   cfg_dir="$(dirname "$cfg_path")"
-  if [[ "${desktop,,}" != *"$wm_name"* && ! -f "$cfg_path" ]]; then
-    return 0
+  if [[ -n "$wm_name" && "${desktop,,}" != *"$wm_name"* && ! -f "$cfg_path" ]]; then
+    return 1
+  fi
+  if [[ "$allow_create" == "false" && ! -f "$cfg_path" && ( -z "$default_src" || ! -f "$default_src" ) ]]; then
+    return 1
   fi
 
   mkdir -p "$cfg_dir"
@@ -1175,7 +1183,15 @@ ensure_wm_config_snippet() {
   fi
 
   if ! grep -qE "$guard_re" "$cfg_path" 2>/dev/null; then
-    printf '\n%s\n' "$snippet" >> "$cfg_path"
+    if [[ -n "$before_re" ]]; then
+      _WM_SNIPPET="$snippet" awk -v re="$before_re" '
+        !inserted && $0 ~ re { print ""; print ENVIRON["_WM_SNIPPET"]; print ""; inserted=1 }
+        { print }
+        END { if (!inserted) { print ""; print ENVIRON["_WM_SNIPPET"] } }
+      ' "$cfg_path" > "${cfg_path}.tmp" && mv "${cfg_path}.tmp" "$cfg_path"
+    else
+      printf '\n%s\n' "$snippet" >> "$cfg_path"
+    fi
     [[ "$make_exec" == "true" ]] && chmod +x "$cfg_path"
     chown -R "$uid:$gid" "$cfg_dir"
     return 0
@@ -1218,6 +1234,23 @@ exec --no-startup-id ${cmd}" "false"; then
   if ensure_wm_config_snippet "$target_home" "$uid" "$gid" "$desktop" "hyprland" ".config/hypr/hyprland.conf" "" "$guard_re" "# Korean input method (${proc})
 exec-once = ${cmd}" "false"; then
     ok "$(msg "Hyprland config에 ${label} 자동시작 등록 완료" "Registered ${label} in Hyprland config")"
+  fi
+  local has_ds=false
+  if [[ -d "$target_home/.desktop-session" || -f /etc/desktop-session/startup || -x /usr/local/bin/desktop-session ]]; then
+    has_ds=true
+    if ensure_wm_config_snippet "$target_home" "$uid" "$gid" "$desktop" "" ".desktop-session/startup" "/etc/desktop-session/startup" "$guard_re" "$sh_snippet" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true"; then
+      ok "$(msg "desktop-session startup에 ${label} 자동시작 등록 완료" "Registered ${label} in desktop-session startup")"
+    fi
+  fi
+  if [[ "$has_ds" != "true" || -f "$target_home/.icewm/startup" ]]; then
+    if ensure_wm_config_snippet "$target_home" "$uid" "$gid" "$desktop" "icewm" ".icewm/startup" "/etc/X11/icewm/startup" "$guard_re" "$sh_snippet" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true"; then
+      ok "$(msg "IceWM startup에 ${label} 자동시작 등록 완료" "Registered ${label} in IceWM startup")"
+    fi
+  fi
+  if [[ "$has_ds" != "true" || -f "$target_home/.fluxbox/startup" ]]; then
+    if ensure_wm_config_snippet "$target_home" "$uid" "$gid" "$desktop" "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$guard_re" "$sh_snippet" "true" '^[ \t]*exec[ \t]+.*fluxbox([ \t]|$)' "false"; then
+      ok "$(msg "Fluxbox startup에 ${label} 자동시작 등록 완료" "Registered ${label} in Fluxbox startup")"
+    fi
   fi
 }
 
@@ -1457,6 +1490,17 @@ exec ${exec_guide}" "false" || true
 exec --no-startup-id ${exec_guide}" "false" || true
   ensure_wm_config_snippet "$target_home" "$target_uid" "$target_gid" "$desktop" "hyprland" ".config/hypr/hyprland.conf" "" "$guide_guard" "# One-shot Korean input first-login guide
 exec-once = ${exec_guide}" "false" || true
+  local has_ds_g=false
+  if [[ -d "$target_home/.desktop-session" || -f /etc/desktop-session/startup || -x /usr/local/bin/desktop-session ]]; then
+    has_ds_g=true
+    ensure_wm_config_snippet "$target_home" "$target_uid" "$target_gid" "$desktop" "" ".desktop-session/startup" "/etc/desktop-session/startup" "$guide_guard" "$sh_guide" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true" || true
+  fi
+  if [[ "$has_ds_g" != "true" || -f "$target_home/.icewm/startup" ]]; then
+    ensure_wm_config_snippet "$target_home" "$target_uid" "$target_gid" "$desktop" "icewm" ".icewm/startup" "/etc/X11/icewm/startup" "$guide_guard" "$sh_guide" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true" || true
+  fi
+  if [[ "$has_ds_g" != "true" || -f "$target_home/.fluxbox/startup" ]]; then
+    ensure_wm_config_snippet "$target_home" "$target_uid" "$target_gid" "$desktop" "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$guide_guard" "$sh_guide" "true" '^[ \t]*exec[ \t]+.*fluxbox([ \t]|$)' "false" || true
+  fi
 
   ok "$(msg "재부팅 후 1회성 안내 팝업 등록 완료 (다음 로그인 시 1회 표시 후 자폭)" "Registered one-shot first-login welcome notification (self-deletes after display)")"
 }
@@ -1931,7 +1975,7 @@ EOF
   local etc_env_line_re="^[[:space:]]*(export[[:space:]]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=['\"]?${im_re}['\"]?|INPUT_METHOD=['\"]?${im_re}['\"]?|QT_IM_MODULES=('[^']*${im_re}[^']*'|\"[^\"]*${im_re}[^\"]*\"|[^[:space:]'\"]*${im_re}[^[:space:]'\"]*)|XMODIFIERS=['\"]?@im=${im_re}['\"]?)[[:space:]]*(#.*)?$"
   local cmd_line_re="^[[:space:]]*((/usr(/local)?/bin/)?${cmd_re})([[:space:]]+(-[A-Za-z0-9_=-]+|>/dev/null|2>/dev/null|2>&1|&>/dev/null))*([[:space:]]*&)?[[:space:]]*(#.*)?$"
   local ef
-  for ef in /etc/environment "$target_home/.xsessionrc" "$target_home/.xprofile" "$target_home/.bash_profile" "$target_home/.zprofile" "$target_home/.profile" "$target_home/.xim" "$target_home/.config/openbox/autostart"; do
+  for ef in /etc/environment "$target_home/.xsessionrc" "$target_home/.xprofile" "$target_home/.bash_profile" "$target_home/.zprofile" "$target_home/.profile" "$target_home/.xim" "$target_home/.config/openbox/autostart" "$target_home/.desktop-session/startup" "$target_home/.icewm/startup" "$target_home/.fluxbox/startup"; do
     if [[ -f "$ef" && -w "$ef" ]]; then
       if [[ "$ef" == "/etc/environment" ]]; then
         if grep -qE "$etc_env_line_re" "$ef" 2>/dev/null; then
@@ -2178,12 +2222,12 @@ configure_ibus_user_session() {
         ibus engine hangul 2>/dev/null || true
     fi
   else
-    run_as_user_sh "$target_user" "gsettings set org.gnome.desktop.input-sources sources \"$sources\"" 2>/dev/null || true
-    run_as_user_sh "$target_user" "gsettings set org.freedesktop.ibus.general preload-engines \"$preload\"" 2>/dev/null || true
-    run_as_user_sh "$target_user" "gsettings set org.freedesktop.ibus.general engines-order \"$preload\"" 2>/dev/null || true
-    run_as_user_sh "$target_user" "gsettings set org.freedesktop.ibus.general.hotkey triggers \"$triggers\"" 2>/dev/null || true
-    run_as_user_sh "$target_user" "gsettings set org.freedesktop.ibus.engine.hangul switch-keys \"$hangul_switch_keys\"" 2>/dev/null || true
-    run_as_user_sh "$target_user" "gsettings set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin'" 2>/dev/null || true
+    run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.gnome.desktop.input-sources sources "$sources" 2>/dev/null || true
+    run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.general preload-engines "$preload" 2>/dev/null || true
+    run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.general engines-order "$preload" 2>/dev/null || true
+    run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.general.hotkey triggers "$triggers" 2>/dev/null || true
+    run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.engine.hangul switch-keys "$hangul_switch_keys" 2>/dev/null || true
+    run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' 2>/dev/null || true
     run_as_user_sh "$target_user" "ibus write-cache" 2>/dev/null || true
     run_as_user_sh "$target_user" "systemctl --user disable fcitx5 2>/dev/null || true" || true
   fi
@@ -2224,6 +2268,22 @@ XMODIFIERS=@im=ibus
 EOF
     if [[ "$family" == "opensuse" || "$family" == "opensuse-transactional" ]]; then
       echo "INPUT_METHOD=ibus" >> "$ibus_env"
+    fi
+    if [[ ! "${desktop,,}" == *"gnome"* || ! -d /run/systemd/system ]]; then
+      if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
+        if ! grep -q "GTK_IM_MODULE=ibus" /etc/environment 2>/dev/null; then
+          if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
+            printf '\n' >> /etc/environment
+          fi
+          cat >> /etc/environment <<'EOF'
+
+# ibus 환경변수
+GTK_IM_MODULE=ibus
+QT_IM_MODULE=ibus
+XMODIFIERS=@im=ibus
+EOF
+        fi
+      fi
     fi
   fi
   chown -R "$target_uid:$target_gid" "$(dirname "$ibus_env")"
@@ -2333,7 +2393,7 @@ install_ibus_for_family() {
       apt-get update -qq
       local deb_pkgs=(ibus ibus-hangul im-config fonts-noto-cjk)
       local opt_pkg
-      for opt_pkg in ibus-gtk3 ibus-gtk4; do
+      for opt_pkg in ibus-gtk ibus-gtk3 ibus-gtk4; do
         if apt-cache show "$opt_pkg" >/dev/null 2>&1; then
           deb_pkgs+=("$opt_pkg")
         fi
@@ -2438,7 +2498,11 @@ main() {
     exit 0
   fi
 
-  if [[ "$FAMILY" == "rhel-family" ]]; then
+  if [[ "${ID:-}" =~ ^[Aa][Nn][Tt][Ii][Xx]$ || "${PRETTY_NAME:-}" == *antiX* || -f /etc/antix-version ]]; then
+    IS_ANTIX="true"
+  fi
+
+  if [[ "$FAMILY" == "rhel-family" || "$IS_ANTIX" == "true" ]]; then
     RECOMMENDED_IME="ibus"
   else
     RECOMMENDED_IME="fcitx5"

@@ -10,25 +10,46 @@ if (typeof GITHUB_REPO === "undefined" && typeof require === "function") {
 // ──────────────────────────────────────────────────────────────
 const OPENBOX_GUIDE_AUTOSTART_SNIPPET = `
   _ensure_wm_guide_line() {
-    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="\${5:-false}"
+    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="\${5:-false}" _before_re="\${6:-}" _allow_create="\${7:-true}"
     local _p="$TARGET_HOME/$_rel"
-    local _d
+    local _d _desk_lc
     _d="$(dirname "$_p")"
-    if [[ "\${DESKTOP,,}" != *"$_wm"* && ! -f "$_p" ]]; then
-      return 0
+    _desk_lc=$(printf '%s' "\${DESKTOP:-}" | tr '[:upper:]' '[:lower:]')
+    if [ -n "$_wm" ]; then
+      case "$_desk_lc" in
+        *"$_wm"*) ;;
+        *) [ -f "$_p" ] || return 0 ;;
+      esac
+    fi
+    if [ "$_allow_create" = "false" ] && [ ! -f "$_p" ]; then
+      if [ -z "$_src" ] || [ ! -f "$_src" ]; then
+        return 0
+      fi
     fi
     mkdir -p "$_d"
-    if [[ ! -f "$_p" ]]; then
-      if [[ -n "$_src" && -f "$_src" ]]; then
+    if [ ! -f "$_p" ]; then
+      if [ -n "$_src" ] && [ -f "$_src" ]; then
         cp "$_src" "$_p"
       else
-        [[ "$_exec" == "true" ]] && printf '#!/bin/sh\\n' > "$_p" || touch "$_p"
+        if [ "$_exec" = "true" ]; then
+          printf '#!/bin/sh\\n' > "$_p"
+        else
+          touch "$_p"
+        fi
       fi
     fi
     if ! grep -q 'hangul-first-login-guide\\.sh' "$_p" 2>/dev/null; then
-      printf '\\n%s\\n' "$_line" >> "$_p"
+      if [ -n "$_before_re" ]; then
+        _WM_SNIPPET="$_line" awk -v re="$_before_re" '
+          !inserted && $0 ~ re { print ""; print ENVIRON["_WM_SNIPPET"]; print ""; inserted=1 }
+          { print }
+          END { if (!inserted) { print ""; print ENVIRON["_WM_SNIPPET"] } }
+        ' "$_p" > "\${_p}.tmp" && mv "\${_p}.tmp" "$_p"
+      else
+        printf '\\n%s\\n' "$_line" >> "$_p"
+      fi
     fi
-    [[ "$_exec" == "true" ]] && chmod +x "$_p"
+    [ "$_exec" = "true" ] && chmod +x "$_p"
     chown -R "$TARGET_UID:$TARGET_GID" "$_d"
   }
   local _sh_g='# One-shot Korean input first-login guide
@@ -43,15 +64,29 @@ exec $_ex_g" "false"
   _ensure_wm_guide_line "i3" ".config/i3/config" "/etc/i3/config" "# One-shot Korean input first-login guide
 exec --no-startup-id $_ex_g" "false"
   _ensure_wm_guide_line "hyprland" ".config/hypr/hyprland.conf" "" "# One-shot Korean input first-login guide
-exec-once = $_ex_g" "false"`;
+exec-once = $_ex_g" "false"
+  local _has_ds=false
+  if [ -d "$TARGET_HOME/.desktop-session" ] || [ -f /etc/desktop-session/startup ] || [ -x /usr/local/bin/desktop-session ]; then
+    _has_ds=true
+    _ensure_wm_guide_line "" ".desktop-session/startup" "/etc/desktop-session/startup" "$_sh_g" "true" '^exit([ \\t]+[0-9]+)?[ \\t]*(#.*)?$' "true"
+  fi
+  if [ "$_has_ds" != "true" ] || [ -f "$TARGET_HOME/.icewm/startup" ]; then
+    _ensure_wm_guide_line "icewm" ".icewm/startup" "/etc/X11/icewm/startup" "$_sh_g" "true" '^exit([ \\t]+[0-9]+)?[ \\t]*(#.*)?$' "true"
+  fi
+  if [ "$_has_ds" != "true" ] || [ -f "$TARGET_HOME/.fluxbox/startup" ]; then
+    _ensure_wm_guide_line "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$_sh_g" "true" '^[ \\t]*exec[ \\t]+.*fluxbox([ \\t]|$)' "false"
+  fi`;
 
 const WM_IME_AUTOSTART_SNIPPET = (imeProc, imeCmd) => `
   _ensure_wm_ime_line() {
-    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="\${5:-false}"
+    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="\${5:-false}" _before_re="\${6:-}" _allow_create="\${7:-true}"
     local _p="$TARGET_HOME/$_rel"
     local _d
     _d="$(dirname "$_p")"
-    if [[ "\${DESKTOP,,}" != *"$_wm"* && ! -f "$_p" ]]; then
+    if [[ -n "$_wm" && "\${DESKTOP,,}" != *"$_wm"* && ! -f "$_p" ]]; then
+      return 0
+    fi
+    if [[ "$_allow_create" == "false" && ! -f "$_p" && ( -z "$_src" || ! -f "$_src" ) ]]; then
       return 0
     fi
     mkdir -p "$_d"
@@ -63,7 +98,15 @@ const WM_IME_AUTOSTART_SNIPPET = (imeProc, imeCmd) => `
       fi
     fi
     if ! grep -qE '^[[:space:]]*(exec(-once)?[[:space:]]*(=[[:space:]]*)?(--no-startup-id[[:space:]]+)?|(/usr(/local)?/bin/)?)${imeProc}([[:space:]]|$)' "$_p" 2>/dev/null; then
-      printf '\\n%s\\n' "$_line" >> "$_p"
+      if [[ -n "$_before_re" ]]; then
+        _WM_SNIPPET="$_line" awk -v re="$_before_re" '
+          !inserted && $0 ~ re { print ""; print ENVIRON["_WM_SNIPPET"]; print ""; inserted=1 }
+          { print }
+          END { if (!inserted) { print ""; print ENVIRON["_WM_SNIPPET"] } }
+        ' "$_p" > "\${_p}.tmp" && mv "\${_p}.tmp" "$_p"
+      else
+        printf '\\n%s\\n' "$_line" >> "$_p"
+      fi
     fi
     [[ "$_exec" == "true" ]] && chmod +x "$_p"
     chown -R "$TARGET_UID:$TARGET_GID" "$_d"
@@ -79,7 +122,18 @@ exec ${imeCmd}" "false"
   _ensure_wm_ime_line "i3" ".config/i3/config" "/etc/i3/config" "# Korean input method (${imeProc})
 exec --no-startup-id ${imeCmd}" "false"
   _ensure_wm_ime_line "hyprland" ".config/hypr/hyprland.conf" "" "# Korean input method (${imeProc})
-exec-once = ${imeCmd}" "false"`;
+exec-once = ${imeCmd}" "false"
+  local _has_ds_i=false
+  if [[ -d "$TARGET_HOME/.desktop-session" || -f /etc/desktop-session/startup || -x /usr/local/bin/desktop-session ]]; then
+    _has_ds_i=true
+    _ensure_wm_ime_line "" ".desktop-session/startup" "/etc/desktop-session/startup" "$_sh_i" "true" '^exit([ \\t]+[0-9]+)?[ \\t]*(#.*)?$' "true"
+  fi
+  if [[ "$_has_ds_i" != "true" || -f "$TARGET_HOME/.icewm/startup" ]]; then
+    _ensure_wm_ime_line "icewm" ".icewm/startup" "/etc/X11/icewm/startup" "$_sh_i" "true" '^exit([ \\t]+[0-9]+)?[ \\t]*(#.*)?$' "true"
+  fi
+  if [[ "$_has_ds_i" != "true" || -f "$TARGET_HOME/.fluxbox/startup" ]]; then
+    _ensure_wm_ime_line "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$_sh_i" "true" '^[ \\t]*exec[ \\t]+.*fluxbox([ \\t]|$)' "false"
+  fi`;
 
 const POST_LOGIN_GUIDE_SNIPPET = (distroName, isKde = false) => `
   # 재부팅/재로그인 후 1회성 안내 팝업 자동시작 등록 (표시 후 자폭)
@@ -464,7 +518,7 @@ detect_desktop() {
   _d=$(run_as_user_sh "$_u" 'printf "%s\\n" "\${XDG_CURRENT_DESKTOP:-}"' 2>/dev/null | head -n 1 || true)
   [[ -n "$_d" ]] && { echo "$_d"; return; }
   if [[ -n "$_uid" ]] && command -v pgrep >/dev/null 2>&1; then
-    for _wm in openbox bspwm i3 sway Hyprland; do
+    for _wm in openbox bspwm i3 sway Hyprland icewm fluxbox jwm; do
       if pgrep -u "$_uid" -x "$_wm" >/dev/null 2>&1; then
         echo "$_wm"; return
       fi
@@ -745,7 +799,7 @@ EOF
   local _etc_env_line_re="^[[:space:]]*(export[[:space:]]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=['\\"]?\${_im_re}['\\"]?|INPUT_METHOD=['\\"]?\${_im_re}['\\"]?|QT_IM_MODULES=('[^']*\${_im_re}[^']*'|\\"[^\\"]*\${_im_re}[^\\"]*\\"|[^[:space:]'\\"]*\${_im_re}[^[:space:]'\\"]*)|XMODIFIERS=['\\"]?@im=\${_im_re}['\\"]?)[[:space:]]*(#.*)?$"
   local _cmd_line_re="^[[:space:]]*((/usr(/local)?/bin/)?\${_cmd_re})([[:space:]]+(-[A-Za-z0-9_=-]+|>/dev/null|2>/dev/null|2>&1|&>/dev/null))*([[:space:]]*&)?[[:space:]]*(#.*)?$"
   local _ef
-  for _ef in /etc/environment "$_home/.xsessionrc" "$_home/.xprofile" "$_home/.bash_profile" "$_home/.zprofile" "$_home/.profile" "$_home/.xim" "$_home/.config/openbox/autostart"; do
+  for _ef in /etc/environment "$_home/.xsessionrc" "$_home/.xprofile" "$_home/.bash_profile" "$_home/.zprofile" "$_home/.profile" "$_home/.xim" "$_home/.config/openbox/autostart" "$_home/.desktop-session/startup" "$_home/.icewm/startup" "$_home/.fluxbox/startup"; do
     if [[ -f "$_ef" && -w "$_ef" ]]; then
       if [[ "$_ef" == "/etc/environment" ]]; then
         if grep -qE "$_etc_env_line_re" "$_ef" 2>/dev/null; then
@@ -1581,6 +1635,13 @@ detect_desktop() {
   fi
   _pf_d=$(run_as_user_sh "$_pf_u" 'printf "%s\\n" "\${XDG_CURRENT_DESKTOP:-\${DESKTOP_SESSION:-}}"' 2>/dev/null | head -n 1 || true)
   [ -n "$_pf_d" ] && { echo "$_pf_d"; return; }
+  if [ -n "$_pf_uid" ] && command -v pgrep >/dev/null 2>&1; then
+    for _pf_wm in openbox bspwm i3 sway Hyprland icewm fluxbox jwm; do
+      if pgrep -u "$_pf_uid" -x "$_pf_wm" >/dev/null 2>&1; then
+        echo "$_pf_wm"; return
+      fi
+    done
+  fi
   echo "unknown"
 }
 
@@ -1865,7 +1926,7 @@ EOF
   _dc_env_re="^[[:space:]]*(export[[:space:]]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=['\\"]?\${_dc_im_re}['\\"]?|INPUT_METHOD=['\\"]?\${_dc_im_re}['\\"]?|QT_IM_MODULES=('[^']*\${_dc_im_re}[^']*'|\\"[^\\"]*\${_dc_im_re}[^\\"]*\\"|[^[:space:]'\\";]*\${_dc_im_re}[^[:space:]'\\";]*)|XMODIFIERS=['\\"]?@im=\${_dc_im_re}['\\"]?)[[:space:]]*(#.*)?$"
   _dc_etc_env_re="^[[:space:]]*(export[[:space:]]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=['\\"]?\${_dc_im_re}['\\"]?|INPUT_METHOD=['\\"]?\${_dc_im_re}['\\"]?|QT_IM_MODULES=('[^']*\${_dc_im_re}[^']*'|\\"[^\\"]*\${_dc_im_re}[^\\"]*\\"|[^[:space:]'\\"]*\${_dc_im_re}[^[:space:]'\\"]*)|XMODIFIERS=['\\"]?@im=\${_dc_im_re}['\\"]?)[[:space:]]*(#.*)?$"
   _dc_cmd_re_grep="^[[:space:]]*((/usr(/local)?/bin/)?\${_dc_cmd_re})([[:space:]]+(-[A-Za-z0-9_=-]+|>/dev/null|2>/dev/null|2>&1|&>/dev/null))*([[:space:]]*&)?[[:space:]]*(#.*)?$"
-  for _dc_ef in /etc/environment "$_dc_home/.xsessionrc" "$_dc_home/.xprofile" "$_dc_home/.bash_profile" "$_dc_home/.zprofile" "$_dc_home/.profile" "$_dc_home/.xim" "$_dc_home/.config/openbox/autostart"; do
+  for _dc_ef in /etc/environment "$_dc_home/.xsessionrc" "$_dc_home/.xprofile" "$_dc_home/.bash_profile" "$_dc_home/.zprofile" "$_dc_home/.profile" "$_dc_home/.xim" "$_dc_home/.config/openbox/autostart" "$_dc_home/.desktop-session/startup" "$_dc_home/.icewm/startup" "$_dc_home/.fluxbox/startup"; do
     if [ -f "$_dc_ef" ] && [ -w "$_dc_ef" ]; then
       if [ "$_dc_ef" = "/etc/environment" ]; then
         if grep -qE "$_dc_etc_env_re" "$_dc_ef" 2>/dev/null; then
@@ -2230,14 +2291,18 @@ confirm_before_changes() {
 
 const SCRIPT_TEMPLATES = {
   // ─── Debian/Ubuntu/Mint/Pop/Zorin/elementary/KDE Neon ───
-  "debian-family": (params) => `#!/usr/bin/env bash
+  "debian-family": (params) => {
+    if (params.scriptId === "antix") {
+      return SCRIPT_TEMPLATES["ibus"]({ ...params, scriptDir: "debian-family" });
+    }
+    return `#!/usr/bin/env bash
 # ${params.distroName} ${params.editionLabel} - 한글 입력기(fcitx5-hangul) 자동 설치
 # 실행: curl -sL https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/debian-family/${params.scriptId}.sh | sudo bash
 #       또는: sudo bash ${params.scriptId}.sh [-y|--yes]
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 BACKUP_DIR="/root/hangul-backup-$(date +%Y%m%d-%H%M%S)"
 ${PREFLIGHT_COMMON_BASH}
@@ -2472,7 +2537,8 @@ ${POST_LOGIN_GUIDE_SNIPPET(params.distroName, params.editionKey.includes("kde"))
   echo "============================================================"
 }
 main "$@"
-`,
+`;
+  },
 
   // ─── Fedora ───
   "fedora": (params) => `#!/usr/bin/env bash
@@ -2481,7 +2547,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2670,7 +2736,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2864,7 +2930,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3182,7 +3248,7 @@ ${step4Note}
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3716,12 +3782,12 @@ main "$@"
 
   // ─── ibus-hangul (GNOME 친화 대안) ───
   "ibus": (params) => `#!/usr/bin/env bash
-# ${params.distroName} ${params.editionLabel} - ibus-hangul (GNOME 친화 대안 한글 입력기) 자동 설치
-# 실행: curl -sL https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/ibus/${params.scriptId}.sh | sudo bash
+# ${params.distroName} ${params.editionLabel} - ${params.scriptId === "antix" ? "antiX 권장 한글 입력기(ibus-hangul)" : "ibus-hangul (GNOME 친화 대안 한글 입력기)"} 자동 설치
+# 실행: curl -sL https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/${params.scriptDir || "ibus"}/${params.scriptId}.sh | sudo bash
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-ibus-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3808,9 +3874,8 @@ main() {
 
   case "$_ibus_family" in
     debian)
-      _pkg_summary="   - apt-get update && apt-get install: ibus, ibus-hangul, im-config, fonts-noto-cjk (+ ibus-gtk3/gtk4 사용 가능 시)"
-      _cfg_summary="   - im-config -n ibus\\n   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xsessionrc\\n   - 첫 로그인 1회 안내 팝업 등록"
-      _cfg_summary="   - im-config -n ibus\\n   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xsessionrc\\n   - 첫 로그인 1회 안내 팝업 등록"
+      _pkg_summary="   - apt-get update && apt-get install: ibus, ibus-hangul, im-config, fonts-noto-cjk (+ ibus-gtk/gtk3/gtk4 사용 가능 시)"
+      _cfg_summary="   - im-config -n ibus\\n   - ibus write-cache 및 GNOME/ibus 입력 소스('hangul')/preload-engines 등록(gsettings)\\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xsessionrc, /etc/environment (비-GNOME/non-systemd)\\n   - 비-GNOME/WM 자동시작(.config/autostart, .desktop-session/startup 등) 및 첫 로그인 1회 안내 팝업 등록"
       ;;
     vanilla)
       _need_reboot=true
@@ -3888,7 +3953,7 @@ main() {
       apt-get update -qq
       local _deb_pkgs=(ibus ibus-hangul im-config fonts-noto-cjk)
       local _opt_pkg
-      for _opt_pkg in ibus-gtk3 ibus-gtk4; do
+      for _opt_pkg in ibus-gtk ibus-gtk3 ibus-gtk4; do
         if apt-cache show "$_opt_pkg" >/dev/null 2>&1; then
           _deb_pkgs+=("$_opt_pkg")
         fi
@@ -3978,12 +4043,12 @@ main() {
         ibus engine hangul 2>/dev/null || true
     fi
   else
-    run_as_user_sh "$USER" "gsettings set org.gnome.desktop.input-sources sources \\"$sources\\"" 2>/dev/null || true
-    run_as_user_sh "$USER" "gsettings set org.freedesktop.ibus.general preload-engines \\"$preload\\"" 2>/dev/null || true
-    run_as_user_sh "$USER" "gsettings set org.freedesktop.ibus.general engines-order \\"$preload\\"" 2>/dev/null || true
-    run_as_user_sh "$USER" "gsettings set org.freedesktop.ibus.general.hotkey triggers \\"$triggers\\"" 2>/dev/null || true
-    run_as_user_sh "$USER" "gsettings set org.freedesktop.ibus.engine.hangul switch-keys \\"$hangul_switch_keys\\"" 2>/dev/null || true
-    run_as_user_sh "$USER" "gsettings set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin'" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.gnome.desktop.input-sources sources "$sources" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.general preload-engines "$preload" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.general engines-order "$preload" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.general.hotkey triggers "$triggers" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.engine.hangul switch-keys "$hangul_switch_keys" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' 2>/dev/null || true
     run_as_user_sh "$USER" "ibus write-cache" 2>/dev/null || true
     run_as_user_sh "$USER" "systemctl --user disable fcitx5 2>/dev/null || true" || true
   fi
@@ -4025,6 +4090,22 @@ XMODIFIERS=@im=ibus
 EOF
     if [[ "$_ibus_family" == "opensuse" || "$_ibus_family" == "opensuse-transactional" ]]; then
       echo "INPUT_METHOD=ibus" >> "$ENV_FILE"
+    fi
+    if [[ ! "\${DESKTOP,,}" == *"gnome"* || ! -d /run/systemd/system ]]; then
+      if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
+        if ! grep -q "GTK_IM_MODULE=ibus" /etc/environment 2>/dev/null; then
+          if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\\n')" ]]; then
+            printf '\\n' >> /etc/environment
+          fi
+          cat >> /etc/environment <<'EOF'
+
+# ibus 환경변수
+GTK_IM_MODULE=ibus
+QT_IM_MODULE=ibus
+XMODIFIERS=@im=ibus
+EOF
+        fi
+      fi
     fi
   fi
   chown -R "$TARGET_UID:$TARGET_GID" "$(dirname "$ENV_FILE")"
@@ -4187,7 +4268,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-kime-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5384,6 +5465,7 @@ EOF
     if command -v systemctl >/dev/null 2>&1 && [[ -S "/run/user/$TARGET_UID/bus" ]]; then
       run_as_user_sh "$USER" 'systemctl --user daemon-reload 2>/dev/null || true' || true
     fi
+${WM_IME_AUTOSTART_SNIPPET("kime", "kime")}
   fi
 ${KIME_POST_LOGIN_GUIDE_SNIPPET(params.distroName, params.scriptId)}
   echo
@@ -5411,7 +5493,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5563,7 +5645,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5740,7 +5822,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5876,7 +5958,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6041,7 +6123,7 @@ main "$@"
 
 set -eu
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_SH}
 require_root() { [ "$(id -u)" -eq 0 ] || err "root 권한 필요: sudo sh $0"; }
@@ -6188,7 +6270,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6353,7 +6435,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6520,7 +6602,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6705,7 +6787,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6873,7 +6955,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7038,7 +7120,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7204,7 +7286,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }

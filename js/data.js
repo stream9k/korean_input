@@ -245,7 +245,15 @@ const DISTRO_DATA = {
       xfce: { label: "MX Linux Xfce (기본)", status: "verified", script: "mx-xfce" },
       kde: { label: "MX Linux KDE", status: "verified", script: "mx-kde" },
       fluxbox: { label: "MX Linux Fluxbox", status: "beta", script: "mx-fluxbox" },
-      antix: { label: "antiX", status: "beta", script: "antix" },
+      antix: {
+        label: "antiX",
+        status: "beta",
+        script: "antix",
+        notice: {
+          ko: "<strong>💡 antiX 안내:</strong> antiX는 non-systemd 경량 WM(<code>desktop-session</code>) 특성상 세션 D-Bus 의존성이 적은 <strong><code>ibus-hangul</code></strong>을 기본 권장합니다. 이 스크립트는 <code>ibus-hangul</code>과 GTK2/GTK3 모듈(<code>ibus-gtk</code>·<code>ibus-gtk3</code>), <code>/etc/environment</code>, <code>~/.desktop-session/startup</code> 자동시작을 함께 설정합니다.",
+          en: "<strong>💡 antiX Notice:</strong> Due to antiX's non-systemd lightweight WM architecture (<code>desktop-session</code>), <strong><code>ibus-hangul</code></strong> is recommended by default for reliable startup without systemd user D-Bus. This script configures <code>ibus-hangul</code>, GTK2/GTK3 modules (<code>ibus-gtk</code>/<code>ibus-gtk3</code>), <code>/etc/environment</code>, and <code>~/.desktop-session/startup</code> autostart."
+        }
+      },
       devuan: { label: "Devuan / Peppermint", status: "beta", script: "devuan" },
       expirion: { label: "Expirion Linux", status: "beta", script: "expirion" },
       lcos: { label: "LCOS", status: "beta", script: "lcos" },

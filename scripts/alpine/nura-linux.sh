@@ -4,7 +4,7 @@
 
 set -eu
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-hangul-nura-linux.log"
 
 LOG_ENABLED=false
@@ -166,6 +166,13 @@ detect_desktop() {
   fi
   _pf_d=$(run_as_user_sh "$_pf_u" 'printf "%s\n" "${XDG_CURRENT_DESKTOP:-${DESKTOP_SESSION:-}}"' 2>/dev/null | head -n 1 || true)
   [ -n "$_pf_d" ] && { echo "$_pf_d"; return; }
+  if [ -n "$_pf_uid" ] && command -v pgrep >/dev/null 2>&1; then
+    for _pf_wm in openbox bspwm i3 sway Hyprland icewm fluxbox jwm; do
+      if pgrep -u "$_pf_uid" -x "$_pf_wm" >/dev/null 2>&1; then
+        echo "$_pf_wm"; return
+      fi
+    done
+  fi
   echo "unknown"
 }
 
@@ -450,7 +457,7 @@ EOF
   _dc_env_re="^[[:space:]]*(export[[:space:]]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=['\"]?${_dc_im_re}['\"]?|INPUT_METHOD=['\"]?${_dc_im_re}['\"]?|QT_IM_MODULES=('[^']*${_dc_im_re}[^']*'|\"[^\"]*${_dc_im_re}[^\"]*\"|[^[:space:]'\";]*${_dc_im_re}[^[:space:]'\";]*)|XMODIFIERS=['\"]?@im=${_dc_im_re}['\"]?)[[:space:]]*(#.*)?$"
   _dc_etc_env_re="^[[:space:]]*(export[[:space:]]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=['\"]?${_dc_im_re}['\"]?|INPUT_METHOD=['\"]?${_dc_im_re}['\"]?|QT_IM_MODULES=('[^']*${_dc_im_re}[^']*'|\"[^\"]*${_dc_im_re}[^\"]*\"|[^[:space:]'\"]*${_dc_im_re}[^[:space:]'\"]*)|XMODIFIERS=['\"]?@im=${_dc_im_re}['\"]?)[[:space:]]*(#.*)?$"
   _dc_cmd_re_grep="^[[:space:]]*((/usr(/local)?/bin/)?${_dc_cmd_re})([[:space:]]+(-[A-Za-z0-9_=-]+|>/dev/null|2>/dev/null|2>&1|&>/dev/null))*([[:space:]]*&)?[[:space:]]*(#.*)?$"
-  for _dc_ef in /etc/environment "$_dc_home/.xsessionrc" "$_dc_home/.xprofile" "$_dc_home/.bash_profile" "$_dc_home/.zprofile" "$_dc_home/.profile" "$_dc_home/.xim" "$_dc_home/.config/openbox/autostart"; do
+  for _dc_ef in /etc/environment "$_dc_home/.xsessionrc" "$_dc_home/.xprofile" "$_dc_home/.bash_profile" "$_dc_home/.zprofile" "$_dc_home/.profile" "$_dc_home/.xim" "$_dc_home/.config/openbox/autostart" "$_dc_home/.desktop-session/startup" "$_dc_home/.icewm/startup" "$_dc_home/.fluxbox/startup"; do
     if [ -f "$_dc_ef" ] && [ -w "$_dc_ef" ]; then
       if [ "$_dc_ef" = "/etc/environment" ]; then
         if grep -qE "$_dc_etc_env_re" "$_dc_ef" 2>/dev/null; then
@@ -978,25 +985,46 @@ GUIDE_DSK_EOF
   chown -R "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
 
   _ensure_wm_guide_line() {
-    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="${5:-false}"
+    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="${5:-false}" _before_re="${6:-}" _allow_create="${7:-true}"
     local _p="$TARGET_HOME/$_rel"
-    local _d
+    local _d _desk_lc
     _d="$(dirname "$_p")"
-    if [[ "${DESKTOP,,}" != *"$_wm"* && ! -f "$_p" ]]; then
-      return 0
+    _desk_lc=$(printf '%s' "${DESKTOP:-}" | tr '[:upper:]' '[:lower:]')
+    if [ -n "$_wm" ]; then
+      case "$_desk_lc" in
+        *"$_wm"*) ;;
+        *) [ -f "$_p" ] || return 0 ;;
+      esac
+    fi
+    if [ "$_allow_create" = "false" ] && [ ! -f "$_p" ]; then
+      if [ -z "$_src" ] || [ ! -f "$_src" ]; then
+        return 0
+      fi
     fi
     mkdir -p "$_d"
-    if [[ ! -f "$_p" ]]; then
-      if [[ -n "$_src" && -f "$_src" ]]; then
+    if [ ! -f "$_p" ]; then
+      if [ -n "$_src" ] && [ -f "$_src" ]; then
         cp "$_src" "$_p"
       else
-        [[ "$_exec" == "true" ]] && printf '#!/bin/sh\n' > "$_p" || touch "$_p"
+        if [ "$_exec" = "true" ]; then
+          printf '#!/bin/sh\n' > "$_p"
+        else
+          touch "$_p"
+        fi
       fi
     fi
     if ! grep -q 'hangul-first-login-guide\.sh' "$_p" 2>/dev/null; then
-      printf '\n%s\n' "$_line" >> "$_p"
+      if [ -n "$_before_re" ]; then
+        _WM_SNIPPET="$_line" awk -v re="$_before_re" '
+          !inserted && $0 ~ re { print ""; print ENVIRON["_WM_SNIPPET"]; print ""; inserted=1 }
+          { print }
+          END { if (!inserted) { print ""; print ENVIRON["_WM_SNIPPET"] } }
+        ' "$_p" > "${_p}.tmp" && mv "${_p}.tmp" "$_p"
+      else
+        printf '\n%s\n' "$_line" >> "$_p"
+      fi
     fi
-    [[ "$_exec" == "true" ]] && chmod +x "$_p"
+    [ "$_exec" = "true" ] && chmod +x "$_p"
     chown -R "$TARGET_UID:$TARGET_GID" "$_d"
   }
   local _sh_g='# One-shot Korean input first-login guide
@@ -1012,6 +1040,17 @@ exec $_ex_g" "false"
 exec --no-startup-id $_ex_g" "false"
   _ensure_wm_guide_line "hyprland" ".config/hypr/hyprland.conf" "" "# One-shot Korean input first-login guide
 exec-once = $_ex_g" "false"
+  local _has_ds=false
+  if [ -d "$TARGET_HOME/.desktop-session" ] || [ -f /etc/desktop-session/startup ] || [ -x /usr/local/bin/desktop-session ]; then
+    _has_ds=true
+    _ensure_wm_guide_line "" ".desktop-session/startup" "/etc/desktop-session/startup" "$_sh_g" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true"
+  fi
+  if [ "$_has_ds" != "true" ] || [ -f "$TARGET_HOME/.icewm/startup" ]; then
+    _ensure_wm_guide_line "icewm" ".icewm/startup" "/etc/X11/icewm/startup" "$_sh_g" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true"
+  fi
+  if [ "$_has_ds" != "true" ] || [ -f "$TARGET_HOME/.fluxbox/startup" ]; then
+    _ensure_wm_guide_line "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$_sh_g" "true" '^[ \t]*exec[ \t]+.*fluxbox([ \t]|$)' "false"
+  fi
 
   echo
   echo "============================================================"

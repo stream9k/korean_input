@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# MX Linux / antiX / Devuan antiX - 한글 입력기(fcitx5-hangul) 자동 설치
+# MX Linux / antiX / Devuan antiX - antiX 권장 한글 입력기(ibus-hangul) 자동 설치
 # 실행: curl -sL https://raw.githubusercontent.com/stream9k/korean_input/main/scripts/debian-family/antix.sh | sudo bash
-#       또는: sudo bash antix.sh [-y|--yes]
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
-LOG_FILE="/var/log/install-hangul-antix.log"
-BACKUP_DIR="/root/hangul-backup-$(date +%Y%m%d-%H%M%S)"
+SCRIPT_VERSION="1.7.6"
+LOG_FILE="/var/log/install-ibus-antix.log"
 
 LOG_ENABLED=false
 AUTO_YES=false
@@ -138,7 +136,7 @@ detect_desktop() {
   _d=$(run_as_user_sh "$_u" 'printf "%s\n" "${XDG_CURRENT_DESKTOP:-}"' 2>/dev/null | head -n 1 || true)
   [[ -n "$_d" ]] && { echo "$_d"; return; }
   if [[ -n "$_uid" ]] && command -v pgrep >/dev/null 2>&1; then
-    for _wm in openbox bspwm i3 sway Hyprland; do
+    for _wm in openbox bspwm i3 sway Hyprland icewm fluxbox jwm; do
       if pgrep -u "$_uid" -x "$_wm" >/dev/null 2>&1; then
         echo "$_wm"; return
       fi
@@ -419,7 +417,7 @@ EOF
   local _etc_env_line_re="^[[:space:]]*(export[[:space:]]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=['\"]?${_im_re}['\"]?|INPUT_METHOD=['\"]?${_im_re}['\"]?|QT_IM_MODULES=('[^']*${_im_re}[^']*'|\"[^\"]*${_im_re}[^\"]*\"|[^[:space:]'\"]*${_im_re}[^[:space:]'\"]*)|XMODIFIERS=['\"]?@im=${_im_re}['\"]?)[[:space:]]*(#.*)?$"
   local _cmd_line_re="^[[:space:]]*((/usr(/local)?/bin/)?${_cmd_re})([[:space:]]+(-[A-Za-z0-9_=-]+|>/dev/null|2>/dev/null|2>&1|&>/dev/null))*([[:space:]]*&)?[[:space:]]*(#.*)?$"
   local _ef
-  for _ef in /etc/environment "$_home/.xsessionrc" "$_home/.xprofile" "$_home/.bash_profile" "$_home/.zprofile" "$_home/.profile" "$_home/.xim" "$_home/.config/openbox/autostart"; do
+  for _ef in /etc/environment "$_home/.xsessionrc" "$_home/.xprofile" "$_home/.bash_profile" "$_home/.zprofile" "$_home/.profile" "$_home/.xim" "$_home/.config/openbox/autostart" "$_home/.desktop-session/startup" "$_home/.icewm/startup" "$_home/.fluxbox/startup"; do
     if [[ -f "$_ef" && -w "$_ef" ]]; then
       if [[ "$_ef" == "/etc/environment" ]]; then
         if grep -qE "$_etc_env_line_re" "$_ef" 2>/dev/null; then
@@ -1103,13 +1101,58 @@ detect_user() {
   [[ -n "$u" && "$u" != "root" ]] && { echo "$u"; return; }
   u=$(who | awk '{print $1}' | head -1)
   [[ -n "$u" && "$u" != "root" ]] && { echo "$u"; return; }
-  err "대상 사용자 탐지 실패. SUDO_USER로 실행하세요."
+  if id -u deck >/dev/null 2>&1; then
+    echo "deck"
+    return
+  fi
+  err "대상 사용자 탐지 실패"
+}
+
+steamos_cleanup() {
+  if command -v steamos-readonly >/dev/null 2>&1; then
+    steamos-readonly enable 2>/dev/null || true
+  fi
+}
+
+detect_ibus_family() {
+  local _id="${1,,}"
+  if command -v steamos-readonly >/dev/null 2>&1 || [[ "$_id" == "steamos" ]]; then
+    echo "steamos"; return
+  fi
+  if command -v rpm-ostree >/dev/null 2>&1; then
+    echo "fedora-atomic"; return
+  fi
+  if command -v abroot >/dev/null 2>&1; then
+    echo "vanilla"; return
+  fi
+  if command -v transactional-update >/dev/null 2>&1; then
+    echo "opensuse-transactional"; return
+  fi
+  if [[ "$_id" == "kaos" ]]; then
+    err "KaOS는 KDE/Qt 전용 배포판으로 공식 ibus-hangul을 지원하지 않습니다. Fcitx5 스크립트 사용을 권장합니다."
+  fi
+  if [[ "$_id" == "altlinux" || -f /etc/altlinux-release ]]; then
+    err "ALT Linux는 Fcitx5 스크립트 사용을 권장합니다."
+  fi
+  if command -v pacman >/dev/null 2>&1; then
+    echo "arch"; return
+  fi
+  if command -v apt-get >/dev/null 2>&1; then
+    echo "debian"; return
+  fi
+  if command -v dnf >/dev/null 2>&1; then
+    echo "fedora"; return
+  fi
+  if command -v zypper >/dev/null 2>&1; then
+    echo "opensuse"; return
+  fi
+  err "지원하지 않는 배포판입니다 (ID=${_id:-unknown}). Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE 계열에서 실행하세요."
 }
 
 main() {
   require_root
 
-  local USER TARGET_HOME TARGET_UID TARGET_GID OS_NAME DESKTOP SESSION_TYPE EXISTING_IME _ow_note _kde_will
+  local USER TARGET_HOME TARGET_UID TARGET_GID OS_NAME DESKTOP SESSION_TYPE EXISTING_IME
   USER=$(detect_user)
   TARGET_HOME=$(getent passwd "$USER" | cut -d: -f6)
   TARGET_UID=$(id -u "$USER")
@@ -1118,202 +1161,398 @@ main() {
   DESKTOP=$(detect_desktop "$USER")
   SESSION_TYPE=$(detect_session_type "$USER" "$TARGET_UID")
   EXISTING_IME=$(detect_existing_ime "$TARGET_UID" "$DESKTOP")
-  _ow_note=$(fcitx5_overwrite_note "$TARGET_HOME")
-  _kde_will=$(will_configure_kde "false" "$TARGET_HOME" "$DESKTOP")
-  local _kde6_wayland
-  _kde6_wayland=$(is_kde6_wayland "$_kde_will" "$SESSION_TYPE")
 
-  local _pkg_summary="   - apt-get update 후 레거시 fcitx(4.x) 제거 및 autoremove --purge\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt, fcitx5-configtool,\n     fcitx5-frontend-gtk3/gtk4/qt5/qt6, fonts-noto-cjk"
-  local _cfg_summary="   - im-config -n fcitx5 적용 및 데스크톱 단축키 충돌 해제(gsettings)\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\n   - $TARGET_HOME/.config/environment.d/fcitx5.conf, /etc/environment, $TARGET_HOME/.xsessionrc\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록"
-  _cfg_summary=$(append_kde_cfg_line "$_kde_will" "$TARGET_HOME" "$_cfg_summary" "$_kde6_wayland")
-  local _extra_warn=" ⚠️  참고: 기존 fcitx 4.x 패키지 및 미사용 의존성(autoremove)이 제거됩니다."
-  _extra_warn=$(append_fcitx5_overwrite_warn "$TARGET_HOME" "$_extra_warn")
-  _extra_warn=$(append_conflict_ime_warn "fcitx5" "$EXISTING_IME" "$_extra_warn" "$DESKTOP")
+  local _os_id=""
+  if [[ -f /etc/os-release ]]; then
+    _os_id=$(
+      # shellcheck disable=SC1091
+      . /etc/os-release
+      echo "${ID:-}"
+    )
+  fi
 
-  confirm_before_changes     "MX Linux / antiX / Devuan antiX"     "$OS_NAME" "$USER" "$TARGET_UID" "$TARGET_HOME"     "$DESKTOP" "$SESSION_TYPE" "$EXISTING_IME"     "$_pkg_summary" "$_cfg_summary" "$_extra_warn"
+  local _ibus_family _pkg_summary="" _cfg_summary="" _extra_warn="" _need_reboot=false
+  _ibus_family=$(detect_ibus_family "$_os_id")
 
-  mkdir -p "$(dirname "$LOG_FILE")"
-  LOG_ENABLED=true
-  log "=== MX Linux / antiX / Devuan antiX 한글 입력기 설치 시작 (v$SCRIPT_VERSION) ==="
-  info "감지된 OS: $OS_NAME"
-  info "사용자: $USER (UID=$TARGET_UID, HOME=$TARGET_HOME)"
-  info "데스크톱/세션: $DESKTOP / $SESSION_TYPE | 기존 입력기: $EXISTING_IME"
+  case "$_ibus_family" in
+    debian)
+      _pkg_summary="   - apt-get update && apt-get install: ibus, ibus-hangul, im-config, fonts-noto-cjk (+ ibus-gtk/gtk3/gtk4 사용 가능 시)"
+      _cfg_summary="   - im-config -n ibus\n   - ibus write-cache 및 GNOME/ibus 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xsessionrc, /etc/environment (비-GNOME/non-systemd)\n   - 비-GNOME/WM 자동시작(.config/autostart, .desktop-session/startup 등) 및 첫 로그인 1회 안내 팝업 등록"
+      ;;
+    vanilla)
+      _need_reboot=true
+      _pkg_summary="   - abroot pkg add: ibus, ibus-hangul, im-config, fonts-noto-cjk"
+      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xsessionrc\n   - 첫 로그인 1회 안내 팝업 등록"
+      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xsessionrc\n   - 첫 로그인 1회 안내 팝업 등록"
+      _extra_warn=" ⚠️  참고: 불변 OS(ABRoot)이므로 설치 완료 후 반드시 재부팅이 필요합니다."
+      ;;
+    fedora)
+      _pkg_summary="   - dnf install: ibus, ibus-hangul, ibus-setup, google-noto-sans-cjk-ttc-fonts (또는 google-noto-cjk-fonts)"
+      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - alternatives --set xinputrc (ibus.conf 있는 경우), systemctl --user enable ibus / disable fcitx5\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.bash_profile (또는 ~/.profile)\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 팝업 등록"
+      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - alternatives --set xinputrc (ibus.conf 있는 경우), systemctl --user enable ibus / disable fcitx5\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.bash_profile (또는 ~/.profile)\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 팝업 등록"
+      ;;
+    fedora-atomic)
+      _need_reboot=true
+      _pkg_summary="   - rpm-ostree install --idempotent --allow-inactive: ibus, ibus-hangul, ibus-setup, google-noto-sans-cjk-ttc-fonts"
+      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.bash_profile (또는 ~/.profile)\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 팝업 등록"
+      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.bash_profile (또는 ~/.profile)\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 팝업 등록"
+      _extra_warn=" ⚠️  참고: 불변 OS(rpm-ostree)이므로 설치 완료 후 반드시 재부팅이 필요합니다."
+      ;;
+    arch)
+      _pkg_summary="   - pacman -Syu --needed: ibus, ibus-hangul, noto-fonts-cjk (미설치 시 부분 업그레이드 방지)"
+      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xprofile\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 팝업 등록"
+      ;;
+    steamos)
+      _pkg_summary="   - steamos-readonly disable → pacman-key init/populate → pacman -Sy --needed: ibus, ibus-hangul, noto-fonts-cjk → steamos-readonly enable"
+      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xprofile\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 팝업 등록"
+      _extra_warn=" ⚠️  참고: SteamOS 루트 파일시스템 읽기 전용 상태를 일시 해제했다가 복구합니다."
+      ;;
+    opensuse|opensuse-transactional)
+      if [[ "$_ibus_family" == "opensuse-transactional" ]]; then
+        _need_reboot=true
+        _pkg_summary="   - transactional-update --non-interactive pkg install: ibus, ibus-hangul, google-noto-sans-cjk-fonts"
+        _extra_warn=" ⚠️  참고: Transactional OS이므로 설치 완료 후 반드시 재부팅이 필요합니다."
+      else
+        _pkg_summary="   - zypper --non-interactive install -y: ibus, ibus-hangul, google-noto-sans-cjk-fonts"
+      fi
+      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - alternatives --set xinputrc (ibus.conf 있는 경우), systemctl --user enable ibus / disable fcitx5\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.profile (또는 ~/.bash_profile, INPUT_METHOD=ibus 포함)\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 팝업 등록"
+      ;;
+  esac
 
-  # 1. 레거시 제거 & 업데이트
-  log "[1/7] 레거시 fcitx4 제거 및 패키지 업데이트..."
-  export DEBIAN_FRONTEND=noninteractive
-  apt-get update -qq
-  apt-get purge -y -qq fcitx fcitx-bin fcitx-data fcitx-hangul fcitx-config-gtk \
-    fcitx-frontend-all fcitx-frontend-gtk2 fcitx-frontend-gtk3 fcitx-frontend-qt5 2>/dev/null || true
-  apt-get autoremove --purge -y -qq
-  ok "정리 완료"
-
-  # 2. fcitx5 스택 + 한글 폰트 설치
-  log "[2/7] fcitx5 + 한글 엔진 + 프론트엔드 + 한글 폰트 설치..."
-  apt-get install -y -qq \
-    fcitx5 fcitx5-hangul fcitx5-config-qt fcitx5-configtool \
-    fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 \
-    fcitx5-frontend-qt5 fcitx5-frontend-qt6 \
-    im-config fonts-noto-cjk
-  ok "설치 완료"
-  disable_conflicting_imes "fcitx5" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
-
-  # 3. 입력 프레임워크 전환
+  _extra_warn=$(append_conflict_ime_warn "ibus" "$EXISTING_IME" "$_extra_warn" "$DESKTOP")
+  if [[ "$DESKTOP" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] && "$SESSION_TYPE" == "wayland" ]]; then
+    local _kde_warn=" ⚠️  참고: KDE Plasma Wayland 환경에서는 IBus보다 Fcitx 5가 더 안정적으로 권장됩니다."
+    if [[ -n "$_extra_warn" ]]; then
+      _extra_warn="${_extra_warn}\n${_kde_warn}"
+    else
+      _extra_warn="$_kde_warn"
+    fi
+  fi
   local _cutefish_wayland
   _cutefish_wayland=$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")
   if [[ "$_cutefish_wayland" == "true" ]]; then
-    log "[3/7] Cutefish Wayland 감지: im-config 중복 실행 방지 (im-config -n none)..."
-    run_as_user_sh "$USER" "im-config -n none" 2>/dev/null || true
-    ok "Cutefish Wayland im-config 정리 완료"
-  else
-    log "[3/7] 입력 프레임워크를 fcitx5로 설정 (im-config)..."
-    run_as_user_sh "$USER" "im-config -n fcitx5" 2>/dev/null || warn "im-config 실패 (수동 실행 필요)"
-    ok "프레임워크 설정 완료"
+    _cfg_summary="${_cfg_summary}\n   - Cutefish Wayland 입력기 자동 전환: $TARGET_HOME/.config/cutefish/compositor.conf ([InputMethod] inputMethod=org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop), im-config -n none 및 중복 autostart 정리"
   fi
 
-  # 4. Fcitx5 프로필/핫키
-  log "[4/7] Fcitx5 프로필·핫키 구성..."
-  # 실행 중인 fcitx5가 종료 시 기존 프로필로 덮어쓰는 현상 방지
-  local _fcitx5_uid _fcitx5_svcs=()
-  _fcitx5_uid=$(id -u "$USER" 2>/dev/null || echo "")
-  if [[ -n "$_fcitx5_uid" && -S "/run/user/$_fcitx5_uid/bus" ]] && command -v systemctl >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then
-    local _svc
-    while IFS= read -r _svc; do
-      if [[ -n "$_svc" ]]; then
-        sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_fcitx5_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_fcitx5_uid/bus" \
-          systemctl --user stop "$_svc" 2>/dev/null || true
-        _fcitx5_svcs+=("$_svc")
+  confirm_before_changes \
+    "MX Linux / antiX / Devuan antiX (ibus-hangul)" \
+    "$OS_NAME" "$USER" "$TARGET_UID" "$TARGET_HOME" \
+    "$DESKTOP" "$SESSION_TYPE" "$EXISTING_IME" \
+    "$_pkg_summary" "$_cfg_summary" "$_extra_warn"
+
+  mkdir -p "$(dirname "$LOG_FILE")"
+  LOG_ENABLED=true
+  log "=== MX Linux / antiX / Devuan antiX ibus-hangul 한글 입력기 설치 (v$SCRIPT_VERSION) ==="
+  info "감지된 OS: $OS_NAME (family=$_ibus_family, id=${_os_id:-unknown})"
+  info "사용자: $USER (UID=$TARGET_UID, HOME=$TARGET_HOME)"
+  info "데스크톱/세션: $DESKTOP / $SESSION_TYPE | 기존 입력기: $EXISTING_IME"
+
+  # 1. 배포판별 패키지 설치
+  case "$_ibus_family" in
+    debian)
+      log "[1/3] ibus-hangul 및 한글 폰트 설치 (apt-get)..."
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -qq
+      local _deb_pkgs=(ibus ibus-hangul im-config fonts-noto-cjk)
+      local _opt_pkg
+      for _opt_pkg in ibus-gtk ibus-gtk3 ibus-gtk4; do
+        if apt-cache show "$_opt_pkg" >/dev/null 2>&1; then
+          _deb_pkgs+=("$_opt_pkg")
+        fi
+      done
+      apt-get install -y -qq "${_deb_pkgs[@]}"
+      ;;
+    vanilla)
+      log "[1/3] ibus-hangul 및 한글 폰트 추가 (abroot)..."
+      abroot pkg add ibus ibus-hangul im-config fonts-noto-cjk
+      ;;
+    fedora)
+      log "[1/3] ibus-hangul 및 한글 폰트 설치 (dnf)..."
+      dnf install -y -q ibus ibus-hangul ibus-setup
+      dnf install -y -q google-noto-sans-cjk-ttc-fonts 2>/dev/null || dnf install -y -q google-noto-cjk-fonts 2>/dev/null || true
+      ;;
+    fedora-atomic)
+      log "[1/3] ibus-hangul 및 한글 폰트 레이어링 (rpm-ostree)..."
+      rpm-ostree install --idempotent --allow-inactive ibus ibus-hangul ibus-setup google-noto-sans-cjk-ttc-fonts
+      ;;
+    arch)
+      log "[1/3] ibus-hangul 및 한글 폰트 설치 (pacman)..."
+      if pacman -T ibus ibus-hangul noto-fonts-cjk >/dev/null 2>&1; then
+        ok "필수 패키지가 이미 설치되어 있어 pacman 업그레이드를 건너뜁니다"
+      else
+        pacman -Syu --needed --noconfirm ibus ibus-hangul noto-fonts-cjk
       fi
-    done < <(sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_fcitx5_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_fcitx5_uid/bus" \
-      systemctl --user list-units --type=service --state=running --no-legend '*fcitx5*' 2>/dev/null | awk '{print $1}' || true)
-  fi
-  if [[ -n "$_fcitx5_uid" ]] && command -v pkill >/dev/null 2>&1; then
-    pkill -u "$_fcitx5_uid" -x fcitx5 2>/dev/null || true
-  elif command -v killall >/dev/null 2>&1; then
-    killall -u "$USER" fcitx5 2>/dev/null || true
-  fi
-  if [[ -n "$_fcitx5_uid" ]] && command -v pgrep >/dev/null 2>&1; then
-    local _wi=0
-    while pgrep -u "$_fcitx5_uid" -x fcitx5 >/dev/null 2>&1 && [[ $_wi -lt 20 ]]; do
-      sleep 0.1 2>/dev/null || sleep 1
-      _wi=$((_wi + 1))
-    done
-    if pgrep -u "$_fcitx5_uid" -x fcitx5 >/dev/null 2>&1; then
-      pkill -9 -u "$_fcitx5_uid" -x fcitx5 2>/dev/null || true
-      sleep 0.2 2>/dev/null || sleep 1
+      ;;
+    steamos)
+      trap steamos_cleanup EXIT
+      log "[1/3] SteamOS 읽기 전용 해제 및 ibus-hangul 설치..."
+      steamos-readonly disable
+      pacman-key --init
+      pacman-key --populate archlinux holo 2>/dev/null || pacman-key --populate
+      # SteamOS Holo uses immutable A/B snapshot repos; avoid pacman -Syu
+      pacman -Sy --needed --noconfirm ibus ibus-hangul noto-fonts-cjk
+      steamos-readonly enable
+      ;;
+    opensuse)
+      log "[1/3] ibus-hangul 및 한글 폰트 설치 (zypper)..."
+      if ! zypper --non-interactive --gpg-auto-import-keys install -y ibus ibus-hangul; then
+        warn "zypper 설치 실패 — 미러 메타데이터 강제 갱신(refresh -f) 후 재시도합니다..."
+        zypper --non-interactive --gpg-auto-import-keys refresh -f || true
+        zypper --non-interactive --gpg-auto-import-keys install -y ibus ibus-hangul
+      fi
+      zypper --non-interactive --gpg-auto-import-keys install -y google-noto-sans-cjk-fonts 2>/dev/null || true
+      ;;
+    opensuse-transactional)
+      log "[1/3] ibus-hangul 및 한글 폰트 설치 (transactional-update)..."
+      transactional-update --non-interactive pkg install ibus ibus-hangul google-noto-sans-cjk-fonts
+      ;;
+  esac
+  ok "패키지 설치 완료"
+  disable_conflicting_imes "ibus" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
+
+  # 2. 입력 소스 등록, ibus 엔진 캐시 갱신 및 충돌 서비스 비활성화
+  log "[2/3] 입력 소스('hangul') 등록 및 ibus 엔진 캐시 갱신..."
+  ibus write-cache --system 2>/dev/null || true
+  local sources="[('ibus', 'hangul')]"
+  local preload="['hangul']"
+  local triggers="['<Super>space']"
+  local hangul_switch_keys="Hangul,Control+space"
+  if [[ -S "/run/user/$TARGET_UID/bus" ]]; then
+    local bus="unix:path=/run/user/$TARGET_UID/bus"
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \
+      gsettings set org.gnome.desktop.input-sources sources "$sources" 2>/dev/null || true
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \
+      gsettings set org.freedesktop.ibus.general preload-engines "$preload" 2>/dev/null || true
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \
+      gsettings set org.freedesktop.ibus.general engines-order "$preload" 2>/dev/null || true
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \
+      gsettings set org.freedesktop.ibus.general.hotkey triggers "$triggers" 2>/dev/null || true
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \
+      gsettings set org.freedesktop.ibus.engine.hangul switch-keys "$hangul_switch_keys" 2>/dev/null || true
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \
+      gsettings set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' 2>/dev/null || true
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \
+      ibus write-cache 2>/dev/null || true
+    if command -v systemctl >/dev/null 2>&1; then
+      sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \
+        systemctl --user disable fcitx5 2>/dev/null || true
+    fi
+    if pgrep -u "$TARGET_UID" -x ibus-daemon >/dev/null 2>&1; then
+      sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \
+        ibus restart 2>/dev/null || true
+      sleep 1
+      sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \
+        ibus engine hangul 2>/dev/null || true
     fi
   else
-    sleep 1
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.gnome.desktop.input-sources sources "$sources" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.general preload-engines "$preload" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.general engines-order "$preload" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.general.hotkey triggers "$triggers" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.engine.hangul switch-keys "$hangul_switch_keys" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' 2>/dev/null || true
+    run_as_user_sh "$USER" "ibus write-cache" 2>/dev/null || true
+    run_as_user_sh "$USER" "systemctl --user disable fcitx5 2>/dev/null || true" || true
   fi
-  local FCITX5_DIR="$TARGET_HOME/.config/fcitx5"
-  mkdir -p "$FCITX5_DIR"
-  cat > "$FCITX5_DIR/profile" <<'EOF'
-[Groups/0]
-Name=Default
-Default Layout=us
-DefaultIM=keyboard-us
-[Groups/0/Items/0]
-Name=keyboard-us
-Layout=
-[Groups/0/Items/1]
-Name=hangul
-Layout=
-[GroupOrder]
-0=Default
-EOF
-  cat > "$FCITX5_DIR/config" <<'EOF'
-[Hotkey]
-EnumerateWithTriggerKeys=True
-SkipFirst=False
-[Hotkey/TriggerKeys]
-0=Hangul
-1=Control+space
-EOF
-  chown -R "$TARGET_UID:$TARGET_GID" "$FCITX5_DIR"
-  if [[ ${#_fcitx5_svcs[@]} -gt 0 && -n "$_fcitx5_uid" && -S "/run/user/$_fcitx5_uid/bus" ]]; then
-    local _svc
-    for _svc in "${_fcitx5_svcs[@]}"; do
-      sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_fcitx5_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_fcitx5_uid/bus" \
-        systemctl --user start "$_svc" 2>/dev/null || true
-    done
-  fi
-  ok "설정 파일 생성"
+  ok "입력 소스 및 엔진 캐시 설정 완료"
 
-  # 5. 데스크톱 단축키 충돌 해제
-  log "[5/7] 데스크톱 단축키 충돌 해제 ($DESKTOP)..."
-  local cmds=()
-  case "$DESKTOP" in
-    *CINNAMON*|*cinnamon*)
-      cmds=(
-        "org.cinnamon.desktop.keybindings.wm switch-input-source []"
-        "org.cinnamon.desktop.keybindings.wm switch-input-source-backward []"
-        "org.gnome.desktop.wm.keybindings switch-input-source []"
-        "org.gnome.desktop.wm.keybindings switch-input-source-backward []"
-      );;
-    *GNOME*|*gnome*|*UNITY*|*unity*|*PANTHEON*|*pantheon*|*BUDGIE*|*budgie*|*COSMIC*|*cosmic*)
-      cmds=(
-        "org.gnome.desktop.wm.keybindings switch-input-source []"
-        "org.gnome.desktop.wm.keybindings switch-input-source-backward []"
-      );;
-    *XFCE*|*xfce*)
-      cmds=(
-        "org.xfce.keyboard-shortcuts.commands.custom '<Super>space' ''"
-        "org.xfce.keyboard-shortcuts.commands.custom '<Shift><Super>space' ''"
-      );;
-    *MATE*|*mate*)
-      cmds=(
-        "org.mate.Marco.global-keybindings switch-input-source ''"
-        "org.mate.Marco.global-keybindings switch-input-source-backward ''"
-        "org.gnome.desktop.wm.keybindings switch-input-source []"
-        "org.gnome.desktop.wm.keybindings switch-input-source-backward []"
-      );;
-    *KDE*|*kde*|*PLASMA*|*plasma*)
-      # KDE는 보통 Virtual Keyboard 방식으로 처리, gsettings 불필요
-      cmds=();;
-    *) cmds=(
-        "org.gnome.desktop.wm.keybindings switch-input-source []"
-        "org.gnome.desktop.wm.keybindings switch-input-source-backward []"
-      );;
+  # 3. 프레임워크 및 환경변수 설정
+  log "[3/3] 프레임워크 및 환경변수 설정..."
+  local ENV_FILE="$TARGET_HOME/.config/environment.d/ibus.conf"
+  mkdir -p "$(dirname "$ENV_FILE")"
+  if [[ "$_cutefish_wayland" == "true" ]]; then
+    cat > "$ENV_FILE" <<'EOF'
+# Cutefish Wayland: cutefish-compositor manages IBus Wayland natively (zwp_input_method_v2)
+# Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Cutefish Wayland
+XMODIFIERS=@im=ibus
+EOF
+    local _etc_ibus_re="^[[:space:]]*((GTK|QT)_IM_MODULE=['\"]?ibus['\"]?|INPUT_METHOD=['\"]?ibus['\"]?)[[:space:]]*(#.*)?$"
+    if [[ -f /etc/environment && -w /etc/environment ]] && grep -qE "$_etc_ibus_re" /etc/environment 2>/dev/null; then
+      grep -Ev "$_etc_ibus_re" /etc/environment > /etc/environment.tmp || true
+      cat /etc/environment.tmp > /etc/environment
+      rm -f /etc/environment.tmp
+    fi
+    if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
+      if ! grep -qE "^[[:space:]]*XMODIFIERS=['\"]?@im=ibus['\"]?" /etc/environment 2>/dev/null; then
+        if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
+          printf '\n' >> /etc/environment
+        fi
+        cat >> /etc/environment <<'EOF'
+
+# ibus 환경변수 (XWayland)
+XMODIFIERS=@im=ibus
+EOF
+      fi
+    fi
+  else
+    cat > "$ENV_FILE" <<'EOF'
+GTK_IM_MODULE=ibus
+QT_IM_MODULE=ibus
+XMODIFIERS=@im=ibus
+EOF
+    if [[ "$_ibus_family" == "opensuse" || "$_ibus_family" == "opensuse-transactional" ]]; then
+      echo "INPUT_METHOD=ibus" >> "$ENV_FILE"
+    fi
+    if [[ ! "${DESKTOP,,}" == *"gnome"* || ! -d /run/systemd/system ]]; then
+      if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
+        if ! grep -q "GTK_IM_MODULE=ibus" /etc/environment 2>/dev/null; then
+          if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
+            printf '\n' >> /etc/environment
+          fi
+          cat >> /etc/environment <<'EOF'
+
+# ibus 환경변수
+GTK_IM_MODULE=ibus
+QT_IM_MODULE=ibus
+XMODIFIERS=@im=ibus
+EOF
+        fi
+      fi
+    fi
+  fi
+  chown -R "$TARGET_UID:$TARGET_GID" "$(dirname "$ENV_FILE")"
+
+  case "$_ibus_family" in
+    debian|vanilla)
+      if [[ "$_ibus_family" == "debian" ]] && command -v im-config >/dev/null 2>&1; then
+        if [[ "$_cutefish_wayland" == "true" ]]; then
+          run_as_user_sh "$USER" "im-config -n none" 2>/dev/null || true
+        else
+          run_as_user_sh "$USER" "im-config -n ibus" 2>/dev/null || warn "im-config -n ibus 실패 (수동으로 입력기를 ibus로 선택하세요)"
+        fi
+      fi
+      local XSESSION_FILE="$TARGET_HOME/.xsessionrc"
+      if ! grep -q "GTK_IM_MODULE=ibus" "$XSESSION_FILE" 2>/dev/null; then
+        cat >> "$XSESSION_FILE" <<'EOF'
+
+# ibus 환경변수
+export GTK_IM_MODULE=ibus
+export QT_IM_MODULE=ibus
+export XMODIFIERS=@im=ibus
+EOF
+        chown "$TARGET_UID:$TARGET_GID" "$XSESSION_FILE"
+      fi
+      ;;
+    fedora|opensuse|opensuse-transactional)
+      if [[ -f /etc/X11/xinit/xinput.d/ibus.conf ]] && command -v alternatives >/dev/null 2>&1; then
+        alternatives --set xinputrc /etc/X11/xinit/xinput.d/ibus.conf 2>/dev/null || true
+      fi
+      if [[ -S "/run/user/$TARGET_UID/bus" ]] && command -v systemctl >/dev/null 2>&1; then
+        sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
+          systemctl --user enable ibus 2>/dev/null || true
+      else
+        run_as_user_sh "$USER" "systemctl --user enable ibus 2>/dev/null || true" || true
+      fi
+      local _is_suse_ibus="false"
+      local PROFILE_FILE="$TARGET_HOME/.bash_profile"
+      if [[ "$_ibus_family" == "opensuse" || "$_ibus_family" == "opensuse-transactional" ]]; then
+        _is_suse_ibus="true"
+        PROFILE_FILE="$TARGET_HOME/.profile"
+        [[ ! -f "$PROFILE_FILE" && -f "$TARGET_HOME/.bash_profile" ]] && PROFILE_FILE="$TARGET_HOME/.bash_profile"
+      else
+        [[ -f "$TARGET_HOME/.profile" && ! -f "$PROFILE_FILE" ]] && PROFILE_FILE="$TARGET_HOME/.profile"
+      fi
+      if ! grep -q "GTK_IM_MODULE=ibus" "$PROFILE_FILE" 2>/dev/null; then
+        if [[ -s "$PROFILE_FILE" ]] && [[ -n "$(tail -c 1 "$PROFILE_FILE" 2>/dev/null | tr -d '\n')" ]]; then
+          printf '\n' >> "$PROFILE_FILE"
+        fi
+        cat >> "$PROFILE_FILE" <<'EOF'
+
+# ibus 환경변수
+export GTK_IM_MODULE=ibus
+export QT_IM_MODULE=ibus
+export XMODIFIERS=@im=ibus
+EOF
+        if [[ "$_is_suse_ibus" == "true" ]] && ! grep -qE '^[[:space:]]*(export[[:space:]]+)?INPUT_METHOD=['\''"]?ibus['\''"]?[[:space:]]*(#.*)?$' "$PROFILE_FILE" 2>/dev/null; then
+          echo "export INPUT_METHOD=ibus" >> "$PROFILE_FILE"
+        fi
+      elif [[ "$_is_suse_ibus" == "true" ]] && ! grep -qE '^[[:space:]]*(export[[:space:]]+)?INPUT_METHOD=['\''"]?ibus['\''"]?[[:space:]]*(#.*)?$' "$PROFILE_FILE" 2>/dev/null; then
+        if [[ -s "$PROFILE_FILE" ]] && [[ -n "$(tail -c 1 "$PROFILE_FILE" 2>/dev/null | tr -d '\n')" ]]; then
+          printf '\n' >> "$PROFILE_FILE"
+        fi
+        echo "export INPUT_METHOD=ibus" >> "$PROFILE_FILE"
+      fi
+      chown "$TARGET_UID:$TARGET_GID" "$PROFILE_FILE"
+      ;;
+    fedora-atomic)
+      local PROFILE_FILE="$TARGET_HOME/.bash_profile"
+      [[ -f "$TARGET_HOME/.profile" && ! -f "$PROFILE_FILE" ]] && PROFILE_FILE="$TARGET_HOME/.profile"
+      if ! grep -q "GTK_IM_MODULE=ibus" "$PROFILE_FILE" 2>/dev/null; then
+        cat >> "$PROFILE_FILE" <<'EOF'
+
+# ibus 환경변수
+export GTK_IM_MODULE=ibus
+export QT_IM_MODULE=ibus
+export XMODIFIERS=@im=ibus
+EOF
+        chown "$TARGET_UID:$TARGET_GID" "$PROFILE_FILE"
+      fi
+      ;;
+    arch|steamos)
+      local XPROFILE_FILE="$TARGET_HOME/.xprofile"
+      if ! grep -q "GTK_IM_MODULE=ibus" "$XPROFILE_FILE" 2>/dev/null; then
+        cat >> "$XPROFILE_FILE" <<'EOF'
+
+# ibus 환경변수
+export GTK_IM_MODULE=ibus
+export QT_IM_MODULE=ibus
+export XMODIFIERS=@im=ibus
+EOF
+        chown "$TARGET_UID:$TARGET_GID" "$XPROFILE_FILE"
+      fi
+      ;;
   esac
 
-  if [ -S "/run/user/$TARGET_UID/bus" ]; then
-    local bus="unix:path=/run/user/$TARGET_UID/bus"
-    for c in "${cmds[@]}"; do sudo -u "$USER" DBUS_SESSION_BUS_ADDRESS="$bus" gsettings set $c 2>/dev/null || true; done
-  else
-    for c in "${cmds[@]}"; do run_as_user_sh "$USER" "gsettings set $c 2>/dev/null || true"; done
-  fi
-  ok "단축키 해제 완료"
-
-  # 6. Wayland / X11 / Non-systemd 환경변수
-  log "[6/7] Wayland/X11 환경변수 설정..."
-  write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xsessionrc" "false"
-  ok "환경변수 파일 생성"
-
-  # 7. 자동시작
-  log "[7/7] 자동시작 등록..."
   if [[ "$_cutefish_wayland" == "true" ]]; then
-    cleanup_cutefish_fcitx5_autostart "$USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
-  else
     local ADIR="$TARGET_HOME/.config/autostart"
-    mkdir -p "$ADIR"
-    cat > "$ADIR/fcitx5.desktop" <<'EOF'
+    local ADISABLED="$TARGET_HOME/.config/autostart-disabled"
+    local _ib_desk
+    for _ib_desk in ibus-daemon.desktop ibus.desktop ibus-autostart.desktop; do
+      if [[ -f "/etc/xdg/autostart/$_ib_desk" ]]; then
+        mkdir -p "$ADIR"
+        cat > "$ADIR/$_ib_desk" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=Fcitx 5
-Exec=fcitx5 -d
+Name=Disabled Duplicate IBus Autostart
+Hidden=true
+X-GNOME-Autostart-enabled=false
+EOF
+        chown "$TARGET_UID:$TARGET_GID" "$ADIR" "$ADIR/$_ib_desk" 2>/dev/null || true
+      elif [[ -f "$ADIR/$_ib_desk" ]]; then
+        mkdir -p "$ADISABLED"
+        mv -f "$ADIR/$_ib_desk" "$ADISABLED/$_ib_desk"
+        chown "$TARGET_UID:$TARGET_GID" "$ADISABLED" "$ADISABLED/$_ib_desk" 2>/dev/null || true
+      fi
+    done
+    if command -v systemctl >/dev/null 2>&1; then
+      run_as_user_sh "$USER" 'systemctl --user disable ibus 2>/dev/null || true; systemctl --user daemon-reload 2>/dev/null || true' || true
+    fi
+    configure_cutefish_input_method "ibus" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$USER" "$SESSION_TYPE" "$DESKTOP"
+  elif [[ "$_ibus_family" != "vanilla" && ! "${DESKTOP,,}" == *"gnome"* ]]; then
+    local ADIR="$TARGET_HOME/.config/autostart"
+    mkdir -p "$ADIR"
+    cat > "$ADIR/ibus-daemon.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=IBus Daemon
+Exec=ibus-daemon -drxR
+NotShowIn=GNOME;
 X-GNOME-Autostart-enabled=true
 Hidden=false
 NoDisplay=false
 EOF
     chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
-    ok "자동시작 등록"
+    ok "비-GNOME 데스크톱용 ibus-daemon 자동시작 등록 (NotShowIn=GNOME;)"
 
   _ensure_wm_ime_line() {
-    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="${5:-false}"
+    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="${5:-false}" _before_re="${6:-}" _allow_create="${7:-true}"
     local _p="$TARGET_HOME/$_rel"
     local _d
     _d="$(dirname "$_p")"
-    if [[ "${DESKTOP,,}" != *"$_wm"* && ! -f "$_p" ]]; then
+    if [[ -n "$_wm" && "${DESKTOP,,}" != *"$_wm"* && ! -f "$_p" ]]; then
+      return 0
+    fi
+    if [[ "$_allow_create" == "false" && ! -f "$_p" && ( -z "$_src" || ! -f "$_src" ) ]]; then
       return 0
     fi
     mkdir -p "$_d"
@@ -1324,81 +1563,45 @@ EOF
         [[ "$_exec" == "true" ]] && printf '#!/bin/sh\n' > "$_p" || touch "$_p"
       fi
     fi
-    if ! grep -qE '^[[:space:]]*(exec(-once)?[[:space:]]*(=[[:space:]]*)?(--no-startup-id[[:space:]]+)?|(/usr(/local)?/bin/)?)fcitx5([[:space:]]|$)' "$_p" 2>/dev/null; then
-      printf '\n%s\n' "$_line" >> "$_p"
+    if ! grep -qE '^[[:space:]]*(exec(-once)?[[:space:]]*(=[[:space:]]*)?(--no-startup-id[[:space:]]+)?|(/usr(/local)?/bin/)?)ibus-daemon([[:space:]]|$)' "$_p" 2>/dev/null; then
+      if [[ -n "$_before_re" ]]; then
+        _WM_SNIPPET="$_line" awk -v re="$_before_re" '
+          !inserted && $0 ~ re { print ""; print ENVIRON["_WM_SNIPPET"]; print ""; inserted=1 }
+          { print }
+          END { if (!inserted) { print ""; print ENVIRON["_WM_SNIPPET"] } }
+        ' "$_p" > "${_p}.tmp" && mv "${_p}.tmp" "$_p"
+      else
+        printf '\n%s\n' "$_line" >> "$_p"
+      fi
     fi
     [[ "$_exec" == "true" ]] && chmod +x "$_p"
     chown -R "$TARGET_UID:$TARGET_GID" "$_d"
   }
-  local _sh_i='# Korean input method (fcitx5)
-if command -v fcitx5 >/dev/null 2>&1 && ! pgrep -x fcitx5 >/dev/null 2>&1; then
-  fcitx5 -d &
+  local _sh_i='# Korean input method (ibus-daemon)
+if command -v ibus-daemon >/dev/null 2>&1 && ! pgrep -x ibus-daemon >/dev/null 2>&1; then
+  ibus-daemon -drxR &
 fi'
   _ensure_wm_ime_line "openbox" ".config/openbox/autostart" "/etc/xdg/openbox/autostart" "$_sh_i" "false"
   _ensure_wm_ime_line "bspwm" ".config/bspwm/bspwmrc" "/usr/share/doc/bspwm/examples/bspwmrc" "$_sh_i" "true"
-  _ensure_wm_ime_line "sway" ".config/sway/config" "/etc/sway/config" "# Korean input method (fcitx5)
-exec fcitx5 -d" "false"
-  _ensure_wm_ime_line "i3" ".config/i3/config" "/etc/i3/config" "# Korean input method (fcitx5)
-exec --no-startup-id fcitx5 -d" "false"
-  _ensure_wm_ime_line "hyprland" ".config/hypr/hyprland.conf" "" "# Korean input method (fcitx5)
-exec-once = fcitx5 -d" "false"
+  _ensure_wm_ime_line "sway" ".config/sway/config" "/etc/sway/config" "# Korean input method (ibus-daemon)
+exec ibus-daemon -drxR" "false"
+  _ensure_wm_ime_line "i3" ".config/i3/config" "/etc/i3/config" "# Korean input method (ibus-daemon)
+exec --no-startup-id ibus-daemon -drxR" "false"
+  _ensure_wm_ime_line "hyprland" ".config/hypr/hyprland.conf" "" "# Korean input method (ibus-daemon)
+exec-once = ibus-daemon -drxR" "false"
+  local _has_ds_i=false
+  if [[ -d "$TARGET_HOME/.desktop-session" || -f /etc/desktop-session/startup || -x /usr/local/bin/desktop-session ]]; then
+    _has_ds_i=true
+    _ensure_wm_ime_line "" ".desktop-session/startup" "/etc/desktop-session/startup" "$_sh_i" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true"
   fi
-
-  # KDE Plasma 가상 키보드(Fcitx 5) 자동 설정
-  local _kde_detected=false
-  if [[ "${DESKTOP:-}" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]] || \
-     [[ "${XDG_CURRENT_DESKTOP:-}" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]] || \
-     { [[ -z "${DESKTOP:-}" || "${DESKTOP:-}" == "unknown" ]] && { command -v plasmashell >/dev/null 2>&1 || command -v kwin_wayland >/dev/null 2>&1 || command -v kwriteconfig6 >/dev/null 2>&1 || command -v kwriteconfig5 >/dev/null 2>&1 || [[ -f "$TARGET_HOME/.config/kwinrc" ]]; }; }; then
-    _kde_detected=true
+  if [[ "$_has_ds_i" != "true" || -f "$TARGET_HOME/.icewm/startup" ]]; then
+    _ensure_wm_ime_line "icewm" ".icewm/startup" "/etc/X11/icewm/startup" "$_sh_i" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true"
   fi
-  if [[ "$_kde_detected" == "true" ]]; then
-    local _fcitx5_desktop="/usr/share/applications/org.fcitx.Fcitx5.desktop"
-    if [[ -f /usr/share/applications/fcitx5-wayland-launcher.desktop ]]; then
-      _fcitx5_desktop="/usr/share/applications/fcitx5-wayland-launcher.desktop"
-    fi
-    local _kwinrc="$TARGET_HOME/.config/kwinrc"
-    mkdir -p "$TARGET_HOME/.config"
-    if command -v kwriteconfig6 >/dev/null 2>&1; then
-      kwriteconfig6 --file "$_kwinrc" --group Wayland --key InputMethod "$_fcitx5_desktop" 2>/dev/null || true
-    elif command -v kwriteconfig5 >/dev/null 2>&1; then
-      kwriteconfig5 --file "$_kwinrc" --group Wayland --key InputMethod "$_fcitx5_desktop" 2>/dev/null || true
-    elif [[ -f "$_kwinrc" ]]; then
-      awk -v im="$_fcitx5_desktop" '
-        BEGIN { in_wayland=0; found_wayland=0; updated=0 }
-        /^\[Wayland\]$/ { in_wayland=1; found_wayland=1; print; next }
-        /^\[/ {
-          if (in_wayland && !updated) { print "InputMethod=" im; updated=1 }
-          in_wayland=0; print; next
-        }
-        in_wayland && /^InputMethod(\[\$e\])?=/ {
-          if (!updated) { print "InputMethod=" im; updated=1 }
-          next
-        }
-        { print }
-        END {
-          if (in_wayland && !updated) { print "InputMethod=" im }
-          else if (!found_wayland) { print ""; print "[Wayland]"; print "InputMethod=" im }
-        }
-      ' "$_kwinrc" > "${_kwinrc}.tmp" && mv "${_kwinrc}.tmp" "$_kwinrc"
-    else
-      printf '[Wayland]\nInputMethod=%s\n' "$_fcitx5_desktop" > "$_kwinrc"
-    fi
-    chown "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.config" "$_kwinrc" 2>/dev/null || true
-    local _kde_uid
-    _kde_uid=$(id -u "$USER" 2>/dev/null || echo "")
-    if [[ -n "$_kde_uid" && -S "/run/user/$_kde_uid/bus" ]] && command -v sudo >/dev/null 2>&1; then
-      local _qdbus=""
-      if command -v qdbus6 >/dev/null 2>&1; then _qdbus="qdbus6"
-      elif command -v qdbus >/dev/null 2>&1; then _qdbus="qdbus"
-      fi
-      if [[ -n "$_qdbus" ]]; then
-        sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_kde_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_kde_uid/bus" \
-          "$_qdbus" org.kde.KWin /KWin reconfigure 2>/dev/null || true
-      fi
-    fi
-    ok "KDE Plasma 가상 키보드(Fcitx 5) 자동 설정 완료 ($_fcitx5_desktop)"
+  if [[ "$_has_ds_i" != "true" || -f "$TARGET_HOME/.fluxbox/startup" ]]; then
+    _ensure_wm_ime_line "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$_sh_i" "true" '^[ \t]*exec[ \t]+.*fluxbox([ \t]|$)' "false"
   fi
-
+  fi
+  ok "환경변수 설정 완료"
 
   # 재부팅/재로그인 후 1회성 안내 팝업 자동시작 등록 (표시 후 자폭)
   local GUIDE_DIR="$TARGET_HOME/.local/bin"
@@ -1410,12 +1613,11 @@ exec-once = fcitx5 -d" "false"
 #!/usr/bin/env bash
 sleep 2
 TITLE="리눅스 한글 입력기 안내"
-MSG="🎉 MX Linux / antiX / Devuan 한글 입력기 설정이 완료되었습니다!
+MSG="🎉 MX Linux / antiX / Devuan 한글 입력기(ibus-hangul) 설정이 완료되었습니다!
 
-⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
-💡 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R) 등록 가능
-⚙️  설정: fcitx5-configtool | 진단: fcitx5-diagnose
-📝 로그: $LOG_FILE
+⌨️  전환: Ctrl+Space 또는 한/영 키
+⚙️  설정: ibus-setup (GNOME: 설정 → 키보드 → 입력 소스)
+📝 로그: /var/log/install-ibus-antix.log
 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증) 참고
 
 (💡 이 안내창은 재부팅 후 1회만 표시되며 자동으로 삭제됩니다.)"
@@ -1444,25 +1646,46 @@ GUIDE_DSK_EOF
   chown -R "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
 
   _ensure_wm_guide_line() {
-    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="${5:-false}"
+    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="${5:-false}" _before_re="${6:-}" _allow_create="${7:-true}"
     local _p="$TARGET_HOME/$_rel"
-    local _d
+    local _d _desk_lc
     _d="$(dirname "$_p")"
-    if [[ "${DESKTOP,,}" != *"$_wm"* && ! -f "$_p" ]]; then
-      return 0
+    _desk_lc=$(printf '%s' "${DESKTOP:-}" | tr '[:upper:]' '[:lower:]')
+    if [ -n "$_wm" ]; then
+      case "$_desk_lc" in
+        *"$_wm"*) ;;
+        *) [ -f "$_p" ] || return 0 ;;
+      esac
+    fi
+    if [ "$_allow_create" = "false" ] && [ ! -f "$_p" ]; then
+      if [ -z "$_src" ] || [ ! -f "$_src" ]; then
+        return 0
+      fi
     fi
     mkdir -p "$_d"
-    if [[ ! -f "$_p" ]]; then
-      if [[ -n "$_src" && -f "$_src" ]]; then
+    if [ ! -f "$_p" ]; then
+      if [ -n "$_src" ] && [ -f "$_src" ]; then
         cp "$_src" "$_p"
       else
-        [[ "$_exec" == "true" ]] && printf '#!/bin/sh\n' > "$_p" || touch "$_p"
+        if [ "$_exec" = "true" ]; then
+          printf '#!/bin/sh\n' > "$_p"
+        else
+          touch "$_p"
+        fi
       fi
     fi
     if ! grep -q 'hangul-first-login-guide\.sh' "$_p" 2>/dev/null; then
-      printf '\n%s\n' "$_line" >> "$_p"
+      if [ -n "$_before_re" ]; then
+        _WM_SNIPPET="$_line" awk -v re="$_before_re" '
+          !inserted && $0 ~ re { print ""; print ENVIRON["_WM_SNIPPET"]; print ""; inserted=1 }
+          { print }
+          END { if (!inserted) { print ""; print ENVIRON["_WM_SNIPPET"] } }
+        ' "$_p" > "${_p}.tmp" && mv "${_p}.tmp" "$_p"
+      else
+        printf '\n%s\n' "$_line" >> "$_p"
+      fi
     fi
-    [[ "$_exec" == "true" ]] && chmod +x "$_p"
+    [ "$_exec" = "true" ] && chmod +x "$_p"
     chown -R "$TARGET_UID:$TARGET_GID" "$_d"
   }
   local _sh_g='# One-shot Korean input first-login guide
@@ -1478,12 +1701,27 @@ exec $_ex_g" "false"
 exec --no-startup-id $_ex_g" "false"
   _ensure_wm_guide_line "hyprland" ".config/hypr/hyprland.conf" "" "# One-shot Korean input first-login guide
 exec-once = $_ex_g" "false"
+  local _has_ds=false
+  if [ -d "$TARGET_HOME/.desktop-session" ] || [ -f /etc/desktop-session/startup ] || [ -x /usr/local/bin/desktop-session ]; then
+    _has_ds=true
+    _ensure_wm_guide_line "" ".desktop-session/startup" "/etc/desktop-session/startup" "$_sh_g" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true"
+  fi
+  if [ "$_has_ds" != "true" ] || [ -f "$TARGET_HOME/.icewm/startup" ]; then
+    _ensure_wm_guide_line "icewm" ".icewm/startup" "/etc/X11/icewm/startup" "$_sh_g" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true"
+  fi
+  if [ "$_has_ds" != "true" ] || [ -f "$TARGET_HOME/.fluxbox/startup" ]; then
+    _ensure_wm_guide_line "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$_sh_g" "true" '^[ \t]*exec[ \t]+.*fluxbox([ \t]|$)' "false"
+  fi
 
   echo
   echo "============================================================"
-  echo " 🎉 설치 완료! 로그아웃 후 다시 로그인하세요."
-  echo " 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space 로 전환"
-  echo " 설정: fcitx5-configtool"
+  if [[ "$_need_reboot" == "true" ]]; then
+    echo " 🎉 ibus-hangul 설치 완료! 불변 OS이므로 반드시 재부팅하세요 (systemctl reboot)."
+  else
+    echo " 🎉 ibus-hangul 설치 완료! 로그아웃 후 다시 로그인하세요."
+  fi
+  echo " 전환: Ctrl+Space 또는 한/영 키"
+  echo " 세부 설정: ibus-setup (GNOME: 설정 → 키보드 → 입력 소스)"
   echo " 로그: $LOG_FILE"
   echo " 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
   echo "============================================================"

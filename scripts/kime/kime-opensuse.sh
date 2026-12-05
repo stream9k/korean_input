@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.5"
+SCRIPT_VERSION="1.7.6"
 LOG_FILE="/var/log/install-kime-kime-opensuse.log"
 
 LOG_ENABLED=false
@@ -136,7 +136,7 @@ detect_desktop() {
   _d=$(run_as_user_sh "$_u" 'printf "%s\n" "${XDG_CURRENT_DESKTOP:-}"' 2>/dev/null | head -n 1 || true)
   [[ -n "$_d" ]] && { echo "$_d"; return; }
   if [[ -n "$_uid" ]] && command -v pgrep >/dev/null 2>&1; then
-    for _wm in openbox bspwm i3 sway Hyprland; do
+    for _wm in openbox bspwm i3 sway Hyprland icewm fluxbox jwm; do
       if pgrep -u "$_uid" -x "$_wm" >/dev/null 2>&1; then
         echo "$_wm"; return
       fi
@@ -417,7 +417,7 @@ EOF
   local _etc_env_line_re="^[[:space:]]*(export[[:space:]]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=['\"]?${_im_re}['\"]?|INPUT_METHOD=['\"]?${_im_re}['\"]?|QT_IM_MODULES=('[^']*${_im_re}[^']*'|\"[^\"]*${_im_re}[^\"]*\"|[^[:space:]'\"]*${_im_re}[^[:space:]'\"]*)|XMODIFIERS=['\"]?@im=${_im_re}['\"]?)[[:space:]]*(#.*)?$"
   local _cmd_line_re="^[[:space:]]*((/usr(/local)?/bin/)?${_cmd_re})([[:space:]]+(-[A-Za-z0-9_=-]+|>/dev/null|2>/dev/null|2>&1|&>/dev/null))*([[:space:]]*&)?[[:space:]]*(#.*)?$"
   local _ef
-  for _ef in /etc/environment "$_home/.xsessionrc" "$_home/.xprofile" "$_home/.bash_profile" "$_home/.zprofile" "$_home/.profile" "$_home/.xim" "$_home/.config/openbox/autostart"; do
+  for _ef in /etc/environment "$_home/.xsessionrc" "$_home/.xprofile" "$_home/.bash_profile" "$_home/.zprofile" "$_home/.profile" "$_home/.xim" "$_home/.config/openbox/autostart" "$_home/.desktop-session/startup" "$_home/.icewm/startup" "$_home/.fluxbox/startup"; do
     if [[ -f "$_ef" && -w "$_ef" ]]; then
       if [[ "$_ef" == "/etc/environment" ]]; then
         if grep -qE "$_etc_env_line_re" "$_ef" 2>/dev/null; then
@@ -2286,6 +2286,63 @@ EOF
     if command -v systemctl >/dev/null 2>&1 && [[ -S "/run/user/$TARGET_UID/bus" ]]; then
       run_as_user_sh "$USER" 'systemctl --user daemon-reload 2>/dev/null || true' || true
     fi
+
+  _ensure_wm_ime_line() {
+    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="${5:-false}" _before_re="${6:-}" _allow_create="${7:-true}"
+    local _p="$TARGET_HOME/$_rel"
+    local _d
+    _d="$(dirname "$_p")"
+    if [[ -n "$_wm" && "${DESKTOP,,}" != *"$_wm"* && ! -f "$_p" ]]; then
+      return 0
+    fi
+    if [[ "$_allow_create" == "false" && ! -f "$_p" && ( -z "$_src" || ! -f "$_src" ) ]]; then
+      return 0
+    fi
+    mkdir -p "$_d"
+    if [[ ! -f "$_p" ]]; then
+      if [[ -n "$_src" && -f "$_src" ]]; then
+        cp "$_src" "$_p"
+      else
+        [[ "$_exec" == "true" ]] && printf '#!/bin/sh\n' > "$_p" || touch "$_p"
+      fi
+    fi
+    if ! grep -qE '^[[:space:]]*(exec(-once)?[[:space:]]*(=[[:space:]]*)?(--no-startup-id[[:space:]]+)?|(/usr(/local)?/bin/)?)kime([[:space:]]|$)' "$_p" 2>/dev/null; then
+      if [[ -n "$_before_re" ]]; then
+        _WM_SNIPPET="$_line" awk -v re="$_before_re" '
+          !inserted && $0 ~ re { print ""; print ENVIRON["_WM_SNIPPET"]; print ""; inserted=1 }
+          { print }
+          END { if (!inserted) { print ""; print ENVIRON["_WM_SNIPPET"] } }
+        ' "$_p" > "${_p}.tmp" && mv "${_p}.tmp" "$_p"
+      else
+        printf '\n%s\n' "$_line" >> "$_p"
+      fi
+    fi
+    [[ "$_exec" == "true" ]] && chmod +x "$_p"
+    chown -R "$TARGET_UID:$TARGET_GID" "$_d"
+  }
+  local _sh_i='# Korean input method (kime)
+if command -v kime >/dev/null 2>&1 && ! pgrep -x kime >/dev/null 2>&1; then
+  kime &
+fi'
+  _ensure_wm_ime_line "openbox" ".config/openbox/autostart" "/etc/xdg/openbox/autostart" "$_sh_i" "false"
+  _ensure_wm_ime_line "bspwm" ".config/bspwm/bspwmrc" "/usr/share/doc/bspwm/examples/bspwmrc" "$_sh_i" "true"
+  _ensure_wm_ime_line "sway" ".config/sway/config" "/etc/sway/config" "# Korean input method (kime)
+exec kime" "false"
+  _ensure_wm_ime_line "i3" ".config/i3/config" "/etc/i3/config" "# Korean input method (kime)
+exec --no-startup-id kime" "false"
+  _ensure_wm_ime_line "hyprland" ".config/hypr/hyprland.conf" "" "# Korean input method (kime)
+exec-once = kime" "false"
+  local _has_ds_i=false
+  if [[ -d "$TARGET_HOME/.desktop-session" || -f /etc/desktop-session/startup || -x /usr/local/bin/desktop-session ]]; then
+    _has_ds_i=true
+    _ensure_wm_ime_line "" ".desktop-session/startup" "/etc/desktop-session/startup" "$_sh_i" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true"
+  fi
+  if [[ "$_has_ds_i" != "true" || -f "$TARGET_HOME/.icewm/startup" ]]; then
+    _ensure_wm_ime_line "icewm" ".icewm/startup" "/etc/X11/icewm/startup" "$_sh_i" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true"
+  fi
+  if [[ "$_has_ds_i" != "true" || -f "$TARGET_HOME/.fluxbox/startup" ]]; then
+    _ensure_wm_ime_line "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$_sh_i" "true" '^[ \t]*exec[ \t]+.*fluxbox([ \t]|$)' "false"
+  fi
   fi
 
   # 재부팅/재로그인 후 1회성 안내 팝업 자동시작 등록 (표시 후 자폭)
@@ -2333,25 +2390,46 @@ GUIDE_DSK_EOF
   chown -R "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
 
   _ensure_wm_guide_line() {
-    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="${5:-false}"
+    local _wm="$1" _rel="$2" _src="$3" _line="$4" _exec="${5:-false}" _before_re="${6:-}" _allow_create="${7:-true}"
     local _p="$TARGET_HOME/$_rel"
-    local _d
+    local _d _desk_lc
     _d="$(dirname "$_p")"
-    if [[ "${DESKTOP,,}" != *"$_wm"* && ! -f "$_p" ]]; then
-      return 0
+    _desk_lc=$(printf '%s' "${DESKTOP:-}" | tr '[:upper:]' '[:lower:]')
+    if [ -n "$_wm" ]; then
+      case "$_desk_lc" in
+        *"$_wm"*) ;;
+        *) [ -f "$_p" ] || return 0 ;;
+      esac
+    fi
+    if [ "$_allow_create" = "false" ] && [ ! -f "$_p" ]; then
+      if [ -z "$_src" ] || [ ! -f "$_src" ]; then
+        return 0
+      fi
     fi
     mkdir -p "$_d"
-    if [[ ! -f "$_p" ]]; then
-      if [[ -n "$_src" && -f "$_src" ]]; then
+    if [ ! -f "$_p" ]; then
+      if [ -n "$_src" ] && [ -f "$_src" ]; then
         cp "$_src" "$_p"
       else
-        [[ "$_exec" == "true" ]] && printf '#!/bin/sh\n' > "$_p" || touch "$_p"
+        if [ "$_exec" = "true" ]; then
+          printf '#!/bin/sh\n' > "$_p"
+        else
+          touch "$_p"
+        fi
       fi
     fi
     if ! grep -q 'hangul-first-login-guide\.sh' "$_p" 2>/dev/null; then
-      printf '\n%s\n' "$_line" >> "$_p"
+      if [ -n "$_before_re" ]; then
+        _WM_SNIPPET="$_line" awk -v re="$_before_re" '
+          !inserted && $0 ~ re { print ""; print ENVIRON["_WM_SNIPPET"]; print ""; inserted=1 }
+          { print }
+          END { if (!inserted) { print ""; print ENVIRON["_WM_SNIPPET"] } }
+        ' "$_p" > "${_p}.tmp" && mv "${_p}.tmp" "$_p"
+      else
+        printf '\n%s\n' "$_line" >> "$_p"
+      fi
     fi
-    [[ "$_exec" == "true" ]] && chmod +x "$_p"
+    [ "$_exec" = "true" ] && chmod +x "$_p"
     chown -R "$TARGET_UID:$TARGET_GID" "$_d"
   }
   local _sh_g='# One-shot Korean input first-login guide
@@ -2367,6 +2445,17 @@ exec $_ex_g" "false"
 exec --no-startup-id $_ex_g" "false"
   _ensure_wm_guide_line "hyprland" ".config/hypr/hyprland.conf" "" "# One-shot Korean input first-login guide
 exec-once = $_ex_g" "false"
+  local _has_ds=false
+  if [ -d "$TARGET_HOME/.desktop-session" ] || [ -f /etc/desktop-session/startup ] || [ -x /usr/local/bin/desktop-session ]; then
+    _has_ds=true
+    _ensure_wm_guide_line "" ".desktop-session/startup" "/etc/desktop-session/startup" "$_sh_g" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true"
+  fi
+  if [ "$_has_ds" != "true" ] || [ -f "$TARGET_HOME/.icewm/startup" ]; then
+    _ensure_wm_guide_line "icewm" ".icewm/startup" "/etc/X11/icewm/startup" "$_sh_g" "true" '^exit([ \t]+[0-9]+)?[ \t]*(#.*)?$' "true"
+  fi
+  if [ "$_has_ds" != "true" ] || [ -f "$TARGET_HOME/.fluxbox/startup" ]; then
+    _ensure_wm_guide_line "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$_sh_g" "true" '^[ \t]*exec[ \t]+.*fluxbox([ \t]|$)' "false"
+  fi
 
   echo
   echo "============================================================"
