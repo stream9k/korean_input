@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.1"
+SCRIPT_VERSION="1.8.2"
 LOG_FILE="/var/log/install-hangul-opensuse-tumbleweed-gnome.log"
 
 LOG_ENABLED=false

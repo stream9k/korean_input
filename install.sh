@@ -21,13 +21,59 @@ if [ -z "${BASH_VERSION:-}" ] || [ "$(id -u)" -ne 0 ]; then
     cat >/dev/null 2>&1 || true
   fi
 
+  _bs_lang_override=""
+  for _bs_arg in "$@"; do
+    case "$_bs_arg" in
+      --lang=ko) _bs_lang_override="ko" ;;
+      --lang=en) _bs_lang_override="en" ;;
+    esac
+  done
+  _bs_is_ko=false
+  if [ "$_bs_lang_override" = "ko" ]; then
+    _bs_is_ko=true
+  elif [ "$_bs_lang_override" != "en" ]; then
+    case "${LC_ALL:-${LANG:-}}" in
+      ko*) _bs_is_ko=true ;;
+    esac
+    if [ "$_bs_is_ko" = "true" ] && [ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]; then
+      if [ "${TERM:-}" = "linux" ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+        _bs_is_ko=false
+      elif command -v fc-list >/dev/null 2>&1 && ! fc-list :lang=ko family 2>/dev/null | awk 'NR==1{f=1} END{exit !f}'; then
+        _bs_is_ko=false
+      fi
+    fi
+  fi
+  _bs_use_emoji=true
+  if [ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]; then
+    if [ "${TERM:-}" = "linux" ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+      _bs_use_emoji=false
+    elif command -v fc-list >/dev/null 2>&1; then
+      if ! fc-list ':charset=1f50d' family 2>/dev/null | awk 'NR==1{f=1} END{exit !f}'; then
+        _bs_use_emoji=false
+      fi
+    elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+      _bs_use_emoji=false
+    fi
+  fi
+  if [ "$_bs_use_emoji" = "true" ]; then
+    _bs_err_ico="❌"
+    _bs_key_ico="🔑"
+  else
+    _bs_err_ico="[ERR]"
+    _bs_key_ico="[KEY]"
+  fi
+
   _bs_fetch() {
     if command -v curl >/dev/null 2>&1; then
       curl -fsSL "$1" -o "$2"
     elif command -v wget >/dev/null 2>&1; then
       wget -qO "$2" "$1"
     else
-      printf '❌ curl 또는 wget 이 필요합니다. (curl or wget is required)\n' >&2
+      if [ "$_bs_is_ko" = "true" ]; then
+        printf '%s curl 또는 wget 이 필요합니다.\n' "$_bs_err_ico" >&2
+      else
+        printf '%s curl or wget is required.\n' "$_bs_err_ico" >&2
+      fi
       return 1
     fi
   }
@@ -59,7 +105,11 @@ if [ -z "${BASH_VERSION:-}" ] || [ "$(id -u)" -ne 0 ]; then
       chmod +x "$_bs_tmp" 2>/dev/null || true
       _bs_target_script="$_bs_tmp"
     else
-      printf '❌ bash 가 설치되어 있지 않습니다. bash를 설치한 뒤 다시 실행하세요.\n' >&2
+      if [ "$_bs_is_ko" = "true" ]; then
+        printf '%s bash 가 설치되어 있지 않습니다. bash를 설치한 뒤 다시 실행하세요.\n' "$_bs_err_ico" >&2
+      else
+        printf '%s bash is not installed. Please install bash and run again.\n' "$_bs_err_ico" >&2
+      fi
       exit 1
     fi
   elif [ -f "$0" ] && [ -r "$0" ] && grep -q 'SCRIPT_VERSION=' "$0" 2>/dev/null; then
@@ -91,6 +141,9 @@ if [ -z "${BASH_VERSION:-}" ] || [ "$(id -u)" -ne 0 ]; then
       ${XDG_SESSION_TYPE:+"XDG_SESSION_TYPE=$XDG_SESSION_TYPE"} \
       ${LANG:+"LANG=$LANG"} \
       ${LC_ALL:+"LC_ALL=$LC_ALL"} \
+      ${TERM:+"TERM=$TERM"} \
+      ${SSH_CONNECTION:+"SSH_CONNECTION=$SSH_CONNECTION"} \
+      ${SSH_TTY:+"SSH_TTY=$SSH_TTY"} \
       "$_be_sh" "$_be_script" "$@"
     _bs_run_with_tty "$_be_tool" "$@"
   }
@@ -110,7 +163,7 @@ if [ -z "${BASH_VERSION:-}" ] || [ "$(id -u)" -ne 0 ]; then
     _bs_elevate doas "$_bs_target_shell" "$_bs_target_script" "$@" || _bs_rc=$?
   elif command -v su >/dev/null 2>&1; then
     _bs_cmd=""
-    for _bs_v in SUDO_USER DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE LANG LC_ALL; do
+    for _bs_v in SUDO_USER DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE LANG LC_ALL TERM SSH_CONNECTION SSH_TTY; do
       eval "_bs_val=\${$_bs_v:-}"
       [ "$_bs_v" = "SUDO_USER" ] && _bs_val="$_bs_orig_user"
       [ -n "$_bs_val" ] && _bs_cmd="${_bs_cmd}${_bs_v}=$(_bs_sq "$_bs_val") "
@@ -119,10 +172,18 @@ if [ -z "${BASH_VERSION:-}" ] || [ "$(id -u)" -ne 0 ]; then
     for _bs_a in "$@"; do
       _bs_cmd="${_bs_cmd} $(_bs_sq "$_bs_a")"
     done
-    printf '🔑 root 비밀번호를 입력해 주세요 (su root)...\n' >&2
+    if [ "$_bs_is_ko" = "true" ]; then
+      printf '%s root 비밀번호를 입력해 주세요 (su root)...\n' "$_bs_key_ico" >&2
+    else
+      printf '%s Please enter root password (su root)...\n' "$_bs_key_ico" >&2
+    fi
     _bs_run_with_tty su -c "$_bs_cmd" root || _bs_rc=$?
   else
-    printf '❌ root 권한 상승 도구(sudo / doas / su)를 찾지 못했습니다. root 셸에서 다시 실행하세요.\n' >&2
+    if [ "$_bs_is_ko" = "true" ]; then
+      printf '%s root 권한 상승 도구(sudo / doas / su)를 찾지 못했습니다. root 셸에서 다시 실행하세요.\n' "$_bs_err_ico" >&2
+    else
+      printf '%s No privilege elevation tool (sudo / doas / su) found. Please re-run from a root shell.\n' "$_bs_err_ico" >&2
+    fi
     _bs_rc=1
   fi
   exit "$_bs_rc"
@@ -130,7 +191,7 @@ fi
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.1"
+SCRIPT_VERSION="1.8.2"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
@@ -142,19 +203,94 @@ CAN_USE_FCITX5="false"
 CAN_USE_IBUS="false"
 CAN_USE_KIME="false"
 
-IS_KO=false
+LOCALE_IS_KO=false
 if [[ "${LC_ALL:-${LANG:-}}" == ko* ]]; then
-  IS_KO=true
+  LOCALE_IS_KO=true
 fi
+LANG_OVERRIDE=""
 for arg in "$@"; do
   case "$arg" in
-    --lang=ko) IS_KO=true ;;
-    --lang=en) IS_KO=false ;;
+    --lang=ko) LANG_OVERRIDE="ko" ;;
+    --lang=en) LANG_OVERRIDE="en" ;;
+  esac
+done
+
+if [[ "$LANG_OVERRIDE" == "ko" ]]; then
+  IS_KO=true
+  GUIDE_IS_KO=true
+elif [[ "$LANG_OVERRIDE" == "en" ]]; then
+  IS_KO=false
+  GUIDE_IS_KO=false
+else
+  GUIDE_IS_KO="$LOCALE_IS_KO"
+  IS_KO="$LOCALE_IS_KO"
+  if [[ "$IS_KO" == "true" && -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]]; then
+    if [[ "${TERM:-}" == "linux" && -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+      IS_KO=false
+    elif command -v fc-list >/dev/null 2>&1 && ! fc-list :lang=ko family 2>/dev/null | awk 'NR==1{f=1} END{exit !f}'; then
+      IS_KO=false
+    fi
+  fi
+fi
+
+USE_EMOJI=true
+if [[ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]]; then
+  if [[ "${TERM:-}" == "linux" && -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+    USE_EMOJI=false
+  elif command -v fc-list >/dev/null 2>&1; then
+    if ! fc-list ':charset=1f50d' family 2>/dev/null | awk 'NR==1{f=1} END{exit !f}'; then
+      USE_EMOJI=false
+    fi
+  elif [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+    USE_EMOJI=false
+  fi
+fi
+
+if [[ "$USE_EMOJI" == "true" ]]; then
+  ICO_INFO="ℹ️ "
+  ICO_OK="✅"
+  ICO_WARN="⚠️ "
+  ICO_ERR="❌"
+  ICO_SEARCH="🔍"
+  ICO_PKG="📦"
+  ICO_CFG="⚙️ "
+  ICO_SWITCH="🔄"
+  ICO_STOP="🛑"
+  ICO_DONE="🎉"
+  ICO_KEY="⌨️ "
+  ICO_TIP="💡"
+  ICO_LOG="📝"
+  ICO_MON="🖥️ "
+  ICO_ARROW="👉"
+  ICO_PIN="📌"
+  ICO_BULLET="•"
+else
+  ICO_INFO="[INFO]"
+  ICO_OK="[OK]"
+  ICO_WARN="[WARN]"
+  ICO_ERR="[ERR]"
+  ICO_SEARCH="[CHECK]"
+  ICO_PKG="[PKG]"
+  ICO_CFG="[CFG]"
+  ICO_SWITCH="[IME]"
+  ICO_STOP="[CANCEL]"
+  ICO_DONE="[DONE]"
+  ICO_KEY="[KEY]"
+  ICO_TIP="[TIP]"
+  ICO_LOG="[LOG]"
+  ICO_MON="[KDE]"
+  ICO_ARROW="->"
+  ICO_PIN="[NOTE]"
+  ICO_BULLET="-"
+fi
+
+for arg in "$@"; do
+  case "$arg" in
     --ibus|--ime=ibus) CLI_IME="ibus" ;;
     --fcitx5|--ime=fcitx5) CLI_IME="fcitx5" ;;
     --kime|--ime=kime) CLI_IME="kime" ;;
     --ime=*)
-      echo "❌ $( [[ "$IS_KO" == "true" ]] && echo "지원하지 않는 --ime 값입니다: ${arg#--ime=} (ibus, fcitx5 또는 kime만 지원)" || echo "Unsupported --ime value: ${arg#--ime=} (use ibus, fcitx5, or kime)" )" >&2
+      echo "${ICO_ERR} $( [[ "$IS_KO" == "true" ]] && echo "지원하지 않는 --ime 값입니다: ${arg#--ime=} (ibus, fcitx5 또는 kime만 지원)" || echo "Unsupported --ime value: ${arg#--ime=} (use ibus, fcitx5, or kime)" )" >&2
       exit 1
       ;;
     -y|--yes) AUTO_YES=true ;;
@@ -178,7 +314,7 @@ log() {
   fi
 }
 err() {
-  local line="[$(date '+%F %T')] ❌ $*"
+  local line="[$(date '+%F %T')] ${ICO_ERR} $*"
   if [[ "$LOG_ENABLED" == "true" ]]; then
     echo "$line" | tee -a "$LOG_FILE" >&2
   else
@@ -186,9 +322,9 @@ err() {
   fi
   exit 1
 }
-warn() { log "⚠️  $*"; }
-ok()   { log "✅ $*"; }
-info() { log "ℹ️  $*"; }
+warn() { log "${ICO_WARN} $*"; }
+ok()   { log "${ICO_OK} $*"; }
+info() { log "${ICO_INFO} $*"; }
 
 require_root() {
   if [[ $EUID -ne 0 ]]; then
@@ -402,9 +538,9 @@ detect_existing_ime() {
     if command -v "$im" >/dev/null 2>&1 || [[ "$is_running" == "true" ]]; then
       if [[ "$im" == "ibus-daemon" && "$is_running" == "true" && "$is_gnome" == "true" ]]; then
         if proc_running "$uid" "ibus-engine-hangul"; then
-          status=$(msg "실행 중 · GNOME 기본 내장, ibus-hangul 활성" "running · GNOME built-in, ibus-hangul active")
+          status=$(msg "실행 중 · GNOME 기본 내장, ibus-hangul 활성" "running - GNOME built-in, ibus-hangul active")
         else
-          status=$(msg "실행 중 · GNOME 기본 내장" "running · GNOME built-in")
+          status=$(msg "실행 중 · GNOME 기본 내장" "running - GNOME built-in")
         fi
       elif [[ "$is_running" == "true" ]]; then
         status=$(msg "실행 중" "running")
@@ -620,8 +756,8 @@ print_preflight_summary_and_confirm() {
             "   - 계열 전용 kime 스크립트 실행: scripts/kime/${kime_script_name}\n   - CRB 저장소 활성화, 빌드 의존성 설치 후 Riey/kime 최신 릴리스 소스 빌드·설치" \
             "   - Execute family kime script: scripts/kime/${kime_script_name}\n   - Enable CRB repo, install build dependencies, and build Riey/kime from source")
           extra_warn=$(msg \
-            " ⚠️  참고: RHEL 계열은 kime 공식 패키지가 없어 소스를 직접 컴파일합니다 (수 분 소요)." \
-            " ⚠️  Note: EL distros build kime from source (may take several minutes).")
+            " ${ICO_WARN} 참고: RHEL 계열은 kime 공식 패키지가 없어 소스를 직접 컴파일합니다 (수 분 소요)." \
+            " ${ICO_WARN} Note: EL distros build kime from source (may take several minutes).")
           ;;
         opensuse)
           pkg_summary=$(msg \
@@ -634,8 +770,8 @@ print_preflight_summary_and_confirm() {
         "   - Auto-disable conflicting IMEs (fcitx5/ibus) and configure kime env vars (environment.d, /etc/environment, etc.)\n   - Create $target_home/.config/kime/config.yaml (if missing), autostart & one-shot first-login guide\n   - Detailed install log written to /var/log/install-kime-${kime_script_name%.sh}.log")
       local kime_compat_msg
       kime_compat_msg=$(msg \
-        " ⚠️  주의: kime는 Wayland 네이티브 입력 프로토콜이나 최신 Qt6(Plasma 6 등) 지원이 불완전할 수 있습니다. (모든 앱 호환이 필요하면 fcitx5 권장)" \
-        " ⚠️  Note: kime has incomplete support for native Wayland text-input and Qt6 (e.g., Plasma 6). For full compatibility, fcitx5 is recommended.")
+        " ${ICO_WARN} 주의: kime는 Wayland 네이티브 입력 프로토콜이나 최신 Qt6(Plasma 6 등) 지원이 불완전할 수 있습니다. (모든 앱 호환이 필요하면 fcitx5 권장)" \
+        " ${ICO_WARN} Note: kime has incomplete support for native Wayland text-input and Qt6 (e.g., Plasma 6). For full compatibility, fcitx5 is recommended.")
       if [[ -n "$extra_warn" ]]; then
         extra_warn+="\n$kime_compat_msg"
       else
@@ -644,8 +780,8 @@ print_preflight_summary_and_confirm() {
       if has_conflicting_ime "kime" "$existing_ime"; then
         local ime_conflict_msg
         ime_conflict_msg=$(msg \
-          " ⚠️  참고: 기존 입력기($existing_ime)가 감지되었습니다. 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화합니다." \
-          " ⚠️  Note: Existing IME ($existing_ime) detected. Conflicting IME settings (autostart, user services, environment variables) will be automatically disabled.")
+          " ${ICO_WARN} 참고: 기존 입력기($existing_ime)가 감지되었습니다. 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화합니다." \
+          " ${ICO_WARN} Note: Existing IME ($existing_ime) detected. Conflicting IME settings (autostart, user services, environment variables) will be automatically disabled.")
         extra_warn+="\n$ime_conflict_msg"
       fi
       if [[ "$cutefish_wl_cfg" == "true" ]]; then
@@ -669,8 +805,8 @@ print_preflight_summary_and_confirm() {
             "   - ibus write-cache, GNOME 입력 소스('hangul') 및 preload-engines 등록(gsettings)\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xsessionrc\n   - 첫 로그인 1회 안내 등록" \
             "   - ibus write-cache, configure GNOME input sources ('hangul') & preload-engines (gsettings)\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xsessionrc\n   - One-shot first-login guide")
           extra_warn=$(msg \
-            " ⚠️  참고: 불변 OS(ABRoot)이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
-            " ⚠️  Note: Immutable OS (ABRoot) — a system reboot will be required after installation.")
+            " ${ICO_WARN} 참고: 불변 OS(ABRoot)이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
+            " ${ICO_WARN} Note: Immutable OS (ABRoot) - a system reboot will be required after installation.")
           ;;
         arch-family)
           pkg_summary=$(msg \
@@ -688,8 +824,8 @@ print_preflight_summary_and_confirm() {
             "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings)\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xprofile\n   - 비-GNOME 데스크톱 시 $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 등록" \
             "   - ibus write-cache, configure GNOME/ibus input sources (gsettings)\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xprofile\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
           extra_warn=$(msg \
-            " ⚠️  참고: SteamOS 루트 파일시스템 읽기 전용 상태를 일시 해제했다가 복구합니다." \
-            " ⚠️  Note: SteamOS read-only rootfs will be temporarily unlocked and restored.")
+            " ${ICO_WARN} 참고: SteamOS 루트 파일시스템 읽기 전용 상태를 일시 해제했다가 복구합니다." \
+            " ${ICO_WARN} Note: SteamOS read-only rootfs will be temporarily unlocked and restored.")
           ;;
         fedora)
           pkg_summary=$(msg \
@@ -705,15 +841,15 @@ print_preflight_summary_and_confirm() {
             "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings), fcitx5 사용자 서비스 비활성화\n   - $target_home/.config/environment.d/ibus.conf, ~/.bash_profile(또는 ~/.profile)\n   - 비-GNOME 데스크톱 시 $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 등록" \
             "   - ibus write-cache, configure GNOME/ibus input sources (gsettings), disable fcitx5 user service\n   - $target_home/.config/environment.d/ibus.conf, ~/.bash_profile (or ~/.profile)\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
           extra_warn=$(msg \
-            " ⚠️  참고: 불변 OS(rpm-ostree)이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
-            " ⚠️  Note: Immutable OS (rpm-ostree) — a system reboot will be required after installation.")
+            " ${ICO_WARN} 참고: 불변 OS(rpm-ostree)이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
+            " ${ICO_WARN} Note: Immutable OS (rpm-ostree) - a system reboot will be required after installation.")
           ;;
         opensuse|opensuse-transactional)
           if [[ "$family" == "opensuse-transactional" ]]; then
             pkg_summary="   - transactional-update pkg install: ibus, ibus-hangul, google-noto-sans-cjk-fonts"
             extra_warn=$(msg \
-              " ⚠️  참고: Transactional OS이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
-              " ⚠️  Note: Transactional OS — a system reboot will be required after installation.")
+              " ${ICO_WARN} 참고: Transactional OS이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
+              " ${ICO_WARN} Note: Transactional OS - a system reboot will be required after installation.")
           else
             pkg_summary="   - zypper install: ibus, ibus-hangul, google-noto-sans-cjk-fonts"
           fi
@@ -760,8 +896,8 @@ print_preflight_summary_and_confirm() {
       if has_conflicting_ime "ibus" "$existing_ime"; then
         local ime_conflict_msg
         ime_conflict_msg=$(msg \
-          " ⚠️  참고: 기존 입력기($existing_ime)가 감지되었습니다. 기존 입력기가 새 입력기와 충돌할 수 있으므로 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화하겠습니다." \
-          " ⚠️  Note: Existing IME ($existing_ime) detected. Since existing IMEs may conflict with the new input method, conflicting IME settings (autostart, user services, and environment variables) will be automatically disabled.")
+          " ${ICO_WARN} 참고: 기존 입력기($existing_ime)가 감지되었습니다. 기존 입력기가 새 입력기와 충돌할 수 있으므로 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화하겠습니다." \
+          " ${ICO_WARN} Note: Existing IME ($existing_ime) detected. Since existing IMEs may conflict with the new input method, conflicting IME settings (autostart, user services, and environment variables) will be automatically disabled.")
         if [[ -n "$extra_warn" ]]; then
           extra_warn+="\n$ime_conflict_msg"
         else
@@ -771,8 +907,8 @@ print_preflight_summary_and_confirm() {
       if [[ "$desktop" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] && "$session_type" == "wayland" ]]; then
         local kde_ibus_warn
         kde_ibus_warn=$(msg \
-          " ⚠️  참고: KDE Plasma Wayland 환경에서는 IBus보다 Fcitx 5가 더 안정적으로 권장됩니다." \
-          " ⚠️  Note: On KDE Plasma Wayland, Fcitx 5 is generally recommended over IBus.")
+          " ${ICO_WARN} 참고: KDE Plasma Wayland 환경에서는 IBus보다 Fcitx 5가 더 안정적으로 권장됩니다." \
+          " ${ICO_WARN} Note: On KDE Plasma Wayland, Fcitx 5 is generally recommended over IBus.")
         if [[ -n "$extra_warn" ]]; then
           extra_warn+="\n$kde_ibus_warn"
         else
@@ -797,8 +933,8 @@ print_preflight_summary_and_confirm() {
             "   - im-config -n fcitx5 적용 및 데스크톱 단축키 충돌 해제(gsettings)\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, $target_home/.xsessionrc\n   - $target_home/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록" \
             "   - Run im-config -n fcitx5 and clear desktop input-source shortcut conflicts (gsettings)\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, $target_home/.xsessionrc\n   - $target_home/.config/autostart/fcitx5.desktop and one-shot first-login guide")
           extra_warn=$(msg \
-            " ⚠️  참고: 기존 fcitx 4.x 패키지 및 미사용 의존성(autoremove)이 제거됩니다." \
-            " ⚠️  Note: Legacy fcitx 4.x packages and unused dependencies (autoremove) will be removed.")
+            " ${ICO_WARN} 참고: 기존 fcitx 4.x 패키지 및 미사용 의존성(autoremove)이 제거됩니다." \
+            " ${ICO_WARN} Note: Legacy fcitx 4.x packages and unused dependencies (autoremove) will be removed.")
           ;;
         arch-family)
           pkg_summary=$(msg \
@@ -824,8 +960,8 @@ print_preflight_summary_and_confirm() {
             "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록" \
             "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop and one-shot first-login guide")
           extra_warn=$(msg \
-            " ⚠️  참고: SteamOS 루트 파일시스템 읽기 전용 상태를 일시 해제했다가 복구합니다." \
-            " ⚠️  Note: SteamOS read-only rootfs will be temporarily unlocked and restored.")
+            " ${ICO_WARN} 참고: SteamOS 루트 파일시스템 읽기 전용 상태를 일시 해제했다가 복구합니다." \
+            " ${ICO_WARN} Note: SteamOS read-only rootfs will be temporarily unlocked and restored.")
           ;;
         fedora)
           pkg_summary=$(msg \
@@ -843,8 +979,8 @@ print_preflight_summary_and_confirm() {
             "   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/environment.d/fcitx5.conf 및 첫 로그인 1회 안내 등록" \
             "   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/environment.d/fcitx5.conf and one-shot first-login guide")
           extra_warn=$(msg \
-            " ⚠️  참고: 불변 OS(rpm-ostree)이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
-            " ⚠️  Note: Immutable OS (rpm-ostree) — a system reboot will be required after installation.")
+            " ${ICO_WARN} 참고: 불변 OS(rpm-ostree)이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
+            " ${ICO_WARN} Note: Immutable OS (rpm-ostree) - a system reboot will be required after installation.")
           ;;
         vanilla)
           pkg_summary=$(msg \
@@ -854,8 +990,8 @@ print_preflight_summary_and_confirm() {
             "   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/environment.d/fcitx5.conf, $target_home/.config/autostart/fcitx5.desktop\n   - 첫 로그인 1회 안내 등록" \
             "   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/environment.d/fcitx5.conf, $target_home/.config/autostart/fcitx5.desktop\n   - One-shot first-login guide")
           extra_warn=$(msg \
-            " ⚠️  참고: 불변 OS(ABRoot)이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
-            " ⚠️  Note: Immutable OS (ABRoot) — a system reboot will be required after installation.")
+            " ${ICO_WARN} 참고: 불변 OS(ABRoot)이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
+            " ${ICO_WARN} Note: Immutable OS (ABRoot) - a system reboot will be required after installation.")
           ;;
         opensuse-transactional)
           pkg_summary=$(msg \
@@ -865,8 +1001,8 @@ print_preflight_summary_and_confirm() {
             "   - alternatives --set xinputrc, /etc/X11/xinit/xinput.d/fcitx5.conf 수정, ibus 사용자 서비스 비활성화\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, ~/.profile (또는 ~/.bash_profile, INPUT_METHOD=fcitx 포함)\n   - $target_home/.config/autostart/org.fcitx.Fcitx5.desktop (비-KDE6-Wayland) 및 첫 로그인 1회 안내 등록" \
             "   - alternatives --set xinputrc, patch /etc/X11/xinit/xinput.d/fcitx5.conf, disable ibus user service\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, ~/.profile (or ~/.bash_profile, incl. INPUT_METHOD=fcitx)\n   - $target_home/.config/autostart/org.fcitx.Fcitx5.desktop (non-KDE6-Wayland) and one-shot first-login guide")
           extra_warn=$(msg \
-            " ⚠️  참고: Transactional OS이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
-            " ⚠️  Note: Transactional OS — a system reboot will be required after installation.")
+            " ${ICO_WARN} 참고: Transactional OS이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
+            " ${ICO_WARN} Note: Transactional OS - a system reboot will be required after installation.")
           ;;
         opensuse)
           pkg_summary=$(msg \
@@ -946,8 +1082,8 @@ print_preflight_summary_and_confirm() {
       if [[ -f "$target_home/.config/fcitx5/profile" || -f "$target_home/.config/fcitx5/config" ]]; then
         local ow_msg
         ow_msg=$(msg \
-          " ⚠️  참고: 기존 Fcitx5 설정 파일($target_home/.config/fcitx5/profile, config)이 덮어써집니다." \
-          " ⚠️  Note: Existing Fcitx5 config ($target_home/.config/fcitx5/profile, config) will be overwritten.")
+          " ${ICO_WARN} 참고: 기존 Fcitx5 설정 파일($target_home/.config/fcitx5/profile, config)이 덮어써집니다." \
+          " ${ICO_WARN} Note: Existing Fcitx5 config ($target_home/.config/fcitx5/profile, config) will be overwritten.")
         if [[ -n "$extra_warn" ]]; then
           extra_warn+="\n$ow_msg"
         else
@@ -958,8 +1094,8 @@ print_preflight_summary_and_confirm() {
       if has_conflicting_ime "fcitx5" "$existing_ime"; then
         local ime_conflict_msg
         ime_conflict_msg=$(msg \
-          " ⚠️  참고: 기존 입력기($existing_ime)가 감지되었습니다. 기존 입력기가 새 입력기와 충돌할 수 있으므로 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화하겠습니다." \
-          " ⚠️  Note: Existing IME ($existing_ime) detected. Since existing IMEs may conflict with the new input method, conflicting IME settings (autostart, user services, and environment variables) will be automatically disabled.")
+          " ${ICO_WARN} 참고: 기존 입력기($existing_ime)가 감지되었습니다. 기존 입력기가 새 입력기와 충돌할 수 있으므로 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화하겠습니다." \
+          " ${ICO_WARN} Note: Existing IME ($existing_ime) detected. Since existing IMEs may conflict with the new input method, conflicting IME settings (autostart, user services, and environment variables) will be automatically disabled.")
         if [[ -n "$extra_warn" ]]; then
           extra_warn+="\n$ime_conflict_msg"
         else
@@ -968,8 +1104,8 @@ print_preflight_summary_and_confirm() {
         if [[ "${desktop,,}" == *"gnome"* && "$existing_ime" == *"ibus-daemon"* ]]; then
           local gnome_ibus_note
           gnome_ibus_note=$(msg \
-            " ℹ️  GNOME 안내: ibus-daemon 자체는 GNOME Shell 기본 기능(이모지·화상키보드·Wayland 입력) 유지를 위해 종료·차단하지 않으며, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화합니다." \
-            " ℹ️  GNOME Note: ibus-daemon itself is kept running for GNOME Shell stability (emoji, OSK, Wayland input); only the ibus-hangul input source, engine, environment variables, and shortcut conflicts will be disabled.")
+            " ${ICO_INFO} GNOME 안내: ibus-daemon 자체는 GNOME Shell 기본 기능(이모지·화상키보드·Wayland 입력) 유지를 위해 종료·차단하지 않으며, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화합니다." \
+            " ${ICO_INFO} GNOME Note: ibus-daemon itself is kept running for GNOME Shell stability (emoji, OSK, Wayland input); only the ibus-hangul input source, engine, environment variables, and shortcut conflicts will be disabled.")
           extra_warn+="\n$gnome_ibus_note"
         fi
       fi
@@ -977,35 +1113,35 @@ print_preflight_summary_and_confirm() {
 
     echo
     echo "============================================================"
-    echo " $(msg "🔍 설치 전 시스템 조사 및 변경 예정 내역" "🔍 Pre-flight System Inspection & Planned Changes")"
+    echo " $(msg "${ICO_SEARCH} 설치 전 시스템 조사 및 변경 예정 내역" "${ICO_SEARCH} Pre-flight System Inspection & Planned Changes")"
     echo "============================================================"
-    echo " • $(msg "감지된 OS     " "Detected OS   ") : $pretty_name ($family)"
-    echo " • $(msg "선택된 입력기 " "Selected IME  ") : $ime_display"
-    echo " • $(msg "대상 사용자   " "Target User   ") : $target_user (UID=$target_uid, HOME=$target_home)"
-    echo " • $(msg "데스크톱/세션 " "Desktop/Session") : $desktop / $session_type"
-    echo " • $(msg "기존 입력기   " "Existing IME  ") : $existing_ime"
+    echo " ${ICO_BULLET} $(msg "감지된 OS     " "Detected OS   ") : $pretty_name ($family)"
+    echo " ${ICO_BULLET} $(msg "선택된 입력기 " "Selected IME  ") : $ime_display"
+    echo " ${ICO_BULLET} $(msg "대상 사용자   " "Target User   ") : $target_user (UID=$target_uid, HOME=$target_home)"
+    echo " ${ICO_BULLET} $(msg "데스크톱/세션 " "Desktop/Session") : $desktop / $session_type"
+    echo " ${ICO_BULLET} $(msg "기존 입력기   " "Existing IME  ") : $existing_ime"
     echo "------------------------------------------------------------"
-    echo " $(msg "📦 패키지 변경 예정:" "📦 Package Changes:")"
+    echo " $(msg "${ICO_PKG} 패키지 변경 예정:" "${ICO_PKG} Package Changes:")"
     printf "%b\n" "$pkg_summary"
-    echo " $(msg "⚙️  설정·파일 변경 예정:" "⚙️  Config & File Changes:")"
+    echo " $(msg "${ICO_CFG} 설정·파일 변경 예정:" "${ICO_CFG} Config & File Changes:")"
     printf "%b\n" "$cfg_summary"
-    echo " • $(msg "설치 로그 파일" "Install Log   ") : $LOG_FILE"
+    echo " ${ICO_BULLET} $(msg "설치 로그 파일" "Install Log   ") : $LOG_FILE"
     if [[ -n "$extra_warn" ]]; then
       echo "------------------------------------------------------------"
       printf "%b\n" "$extra_warn"
     fi
     echo "============================================================"
-    echo " $(msg "⚠️  경고: 계속 진행하면 위 패키지와 시스템/사용자 설정이 실제로 변경됩니다." "⚠️  Warning: Proceeding will install/modify system packages and configuration files listed above.")"
+    echo " $(msg "${ICO_WARN} 경고: 계속 진행하면 위 패키지와 시스템/사용자 설정이 실제로 변경됩니다." "${ICO_WARN} Warning: Proceeding will install/modify system packages and configuration files listed above.")"
 
     if [[ "$AUTO_YES" == "true" ]]; then
-      echo " $(msg "ℹ️  --yes (-y) 옵션이 지정되어 확인 절차를 건너뛰고 진행합니다." "ℹ️  --yes (-y) flag detected; proceeding without interactive prompt.")"
+      echo " $(msg "${ICO_INFO} --yes (-y) 옵션이 지정되어 확인 절차를 건너뛰고 진행합니다." "${ICO_INFO} --yes (-y) flag detected; proceeding without interactive prompt.")"
       echo
       return 0
     fi
 
     local _CONFIRM_TTY_MODE=""
     if ! resolve_confirm_tty; then
-      echo " $(msg "❌ 대화형 터미널(/dev/tty)이 없어 사용자 확인을 받을 수 없습니다." "❌ No interactive terminal (/dev/tty) available for confirmation.")" >&2
+      echo " $(msg "${ICO_ERR} 대화형 터미널(/dev/tty)이 없어 사용자 확인을 받을 수 없습니다." "${ICO_ERR} No interactive terminal (/dev/tty) available for confirmation.")" >&2
       echo "    $(msg "대화형 터미널에서 실행하거나, 파이프 실행 시 '| sudo bash -s -- --yes' (로컬 실행 시 '--yes' / '-y') 옵션을 전달하세요." "Run in an interactive terminal, or pass '| sudo bash -s -- --yes' when piped (or '--yes' / '-y' locally).")" >&2
       exit 1
     fi
@@ -1073,32 +1209,32 @@ print_preflight_summary_and_confirm() {
       ibus|IBUS)
         if [[ "$CAN_USE_IBUS" == "true" && "$SELECTED_IME" != "ibus" ]]; then
           SELECTED_IME="ibus"
-          echo " $(msg "🔄 입력기를 ibus-hangul로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "🔄 Switched IME to ibus-hangul. Please review the updated plan below.")"
+          echo " $(msg "${ICO_SWITCH} 입력기를 ibus-hangul로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "${ICO_SWITCH} Switched IME to ibus-hangul. Please review the updated plan below.")"
           continue
         fi
-        echo " $(msg "🛑 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다." "🛑 Installation cancelled. No changes were made to your system.")"
+        echo " $(msg "${ICO_STOP} 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다." "${ICO_STOP} Installation cancelled. No changes were made to your system.")"
         exit 0
         ;;
       fcitx|fcitx5|FCITX|FCITX5)
         if [[ "$CAN_USE_FCITX5" == "true" && "$SELECTED_IME" != "fcitx5" ]]; then
           SELECTED_IME="fcitx5"
-          echo " $(msg "🔄 입력기를 fcitx5-hangul(권장)로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "🔄 Switched IME to fcitx5-hangul (recommended). Please review the updated plan below.")"
+          echo " $(msg "${ICO_SWITCH} 입력기를 fcitx5-hangul(권장)로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "${ICO_SWITCH} Switched IME to fcitx5-hangul (recommended). Please review the updated plan below.")"
           continue
         fi
-        echo " $(msg "🛑 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다." "🛑 Installation cancelled. No changes were made to your system.")"
+        echo " $(msg "${ICO_STOP} 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다." "${ICO_STOP} Installation cancelled. No changes were made to your system.")"
         exit 0
         ;;
       kime|KIME)
         if [[ "$CAN_USE_KIME" == "true" && "$SELECTED_IME" != "kime" ]]; then
           SELECTED_IME="kime"
-          echo " $(msg "🔄 입력기를 kime으로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "🔄 Switched IME to kime. Please review the updated plan below.")"
+          echo " $(msg "${ICO_SWITCH} 입력기를 kime으로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "${ICO_SWITCH} Switched IME to kime. Please review the updated plan below.")"
           continue
         fi
-        echo " $(msg "🛑 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다." "🛑 Installation cancelled. No changes were made to your system.")"
+        echo " $(msg "${ICO_STOP} 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다." "${ICO_STOP} Installation cancelled. No changes were made to your system.")"
         exit 0
         ;;
       *)
-        echo " $(msg "🛑 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다." "🛑 Installation cancelled. No changes were made to your system.")"
+        echo " $(msg "${ICO_STOP} 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다." "${ICO_STOP} Installation cancelled. No changes were made to your system.")"
         exit 0
         ;;
     esac
@@ -1585,39 +1721,39 @@ register_first_login_guide() {
   local title msg
   if [[ "$is_ko" == "true" ]]; then
     title="리눅스 한글 입력기 안내"
-    msg="🎉 리눅스 한글 입력기 설정이 완료되었습니다!\n\n"
+    msg="${ICO_DONE} 리눅스 한글 입력기 설정이 완료되었습니다!\n\n"
     if [[ "$selected_ime" != "ibus" && "$desktop" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]]; then
-      msg+="🖥️  KDE Plasma 가상 키보드(Fcitx 5) 자동 설정됨 (미적용 시: 시스템 설정 → 입력 장치 → 가상 키보드에서 확인)\n"
+      msg+="${ICO_MON} KDE Plasma 가상 키보드(Fcitx 5) 자동 설정됨 (미적용 시: 시스템 설정 → 입력 장치 → 가상 키보드에서 확인)\n"
     fi
     if [[ "$selected_ime" == "ibus" ]]; then
-      msg+="⌨️  전환 단축키: Ctrl+Space 또는 한/영 키\n"
-      msg+="⚙️  설정: ibus-setup (GNOME: 설정 → 키보드 → 입력 소스)\n"
+      msg+="${ICO_KEY} 전환 단축키: Ctrl+Space 또는 한/영 키\n"
+      msg+="${ICO_CFG} 설정: ibus-setup (GNOME: 설정 → 키보드 → 입력 소스)\n"
     else
-      msg+="⌨️  전환 단축키: 한/영 키, Ctrl+Space\n"
-      msg+="💡 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R) 등록 가능\n"
+      msg+="${ICO_KEY} 전환 단축키: 한/영 키, Ctrl+Space\n"
+      msg+="${ICO_TIP} 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R) 등록 가능\n"
       msg+="   (Firefox 메뉴와 Alt키 충돌 시: 설정→키보드→키바인딩→키보드옵션에서 '오른쪽 ALT를 한/영키로 만들기' 체크)\n"
-      msg+="⚙️  설정: fcitx5-configtool | 진단: fcitx5-diagnose\n"
+      msg+="${ICO_CFG} 설정: fcitx5-configtool | 진단: fcitx5-diagnose\n"
     fi
-    msg+="📝 로그: $LOG_FILE\n"
-    msg+="🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증) 참고\n\n"
-    msg+="(💡 이 안내창은 재부팅 후 1회만 표시되며 자동으로 삭제됩니다.)"
+    msg+="${ICO_LOG} 로그: $LOG_FILE\n"
+    msg+="${ICO_SEARCH} 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증) 참고\n\n"
+    msg+="(${ICO_TIP} 이 안내창은 재부팅 후 1회만 표시되며 자동으로 삭제됩니다.)"
   else
     title="Linux Korean Input Guide"
-    msg="🎉 Korean Input Method setup complete!\n\n"
+    msg="${ICO_DONE} Korean Input Method setup complete!\n\n"
     if [[ "$selected_ime" != "ibus" && "$desktop" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]]; then
-      msg+="🖥️  KDE Plasma Virtual Keyboard (Fcitx 5) auto-configured (if inactive, check System Settings -> Input Devices -> Virtual Keyboard)\n"
+      msg+="${ICO_MON} KDE Plasma Virtual Keyboard (Fcitx 5) auto-configured (if inactive, check System Settings -> Input Devices -> Virtual Keyboard)\n"
     fi
     if [[ "$selected_ime" == "ibus" ]]; then
-      msg+="⌨️  Toggle: Ctrl+Space or Hangul key\n"
-      msg+="⚙️  Config: ibus-setup (GNOME: Settings -> Keyboard -> Input Sources)\n"
+      msg+="${ICO_KEY} Toggle: Ctrl+Space or Hangul key\n"
+      msg+="${ICO_CFG} Config: ibus-setup (GNOME: Settings -> Keyboard -> Input Sources)\n"
     else
-      msg+="⌨️  Toggle keys: Hangul key, Ctrl+Space\n"
-      msg+="💡 US Keyboard tip: You can bind Right Alt (Alt_R) in fcitx5-configtool\n"
-      msg+="⚙️  Config: fcitx5-configtool | Diagnose: fcitx5-diagnose\n"
+      msg+="${ICO_KEY} Toggle keys: Hangul key, Ctrl+Space\n"
+      msg+="${ICO_TIP} US Keyboard tip: You can bind Right Alt (Alt_R) in fcitx5-configtool\n"
+      msg+="${ICO_CFG} Config: fcitx5-configtool | Diagnose: fcitx5-diagnose\n"
     fi
-    msg+="📝 Log: $LOG_FILE\n"
-    msg+="🔍 Troubleshooting: Refer to Step 3 (Post-Install Verification) at https://stream9k.github.io/korean_input/\n\n"
-    msg+="(💡 This notification is shown only once upon reboot and self-deletes.)"
+    msg+="${ICO_LOG} Log: $LOG_FILE\n"
+    msg+="${ICO_SEARCH} Troubleshooting: Refer to Step 3 (Post-Install Verification) at https://stream9k.github.io/korean_input/\n\n"
+    msg+="(${ICO_TIP} This notification is shown only once upon reboot and self-deletes.)"
   fi
 
   cat > "$guide_bin" <<EOF
@@ -2731,11 +2867,11 @@ main() {
     echo
     echo "============================================================"
     if [[ "$IS_KO" == "true" ]]; then
-      echo " ℹ️  LordOS는 자체 Wayland 컴포지터(lord-server)에 한글 입력기가 내장되어 있으며, 외부 입력기(fcitx5/ibus/kime)는 보안상 지원되지 않습니다."
-      echo " 👉 별도 설치 없이 LordOS 설정(Settings → Language & Region / Keyboard)의 내장 한글 입력을 사용하세요. (한글 글꼴만 필요 시: sudo apt install fonts-noto-cjk)"
+      echo " ${ICO_INFO} LordOS는 자체 Wayland 컴포지터(lord-server)에 한글 입력기가 내장되어 있으며, 외부 입력기(fcitx5/ibus/kime)는 보안상 지원되지 않습니다."
+      echo " ${ICO_ARROW} 별도 설치 없이 LordOS 설정(Settings → Language & Region / Keyboard)의 내장 한글 입력을 사용하세요. (한글 글꼴만 필요 시: sudo apt install fonts-noto-cjk)"
     else
-      echo " ℹ️  LordOS includes a built-in Hangul IME in lord-server and intentionally does not support external IMEs (fcitx5/ibus/kime)."
-      echo " 👉 Use the built-in Korean input under LordOS Settings (Language & Region / Keyboard) instead. (Korean fonts only: sudo apt install fonts-noto-cjk)"
+      echo " ${ICO_INFO} LordOS includes a built-in Hangul IME in lord-server and intentionally does not support external IMEs (fcitx5/ibus/kime)."
+      echo " ${ICO_ARROW} Use the built-in Korean input under LordOS Settings (Language & Region / Keyboard) instead. (Korean fonts only: sudo apt install fonts-noto-cjk)"
     fi
     echo "============================================================"
     exit 0
@@ -2789,12 +2925,12 @@ main() {
     echo
     echo "============================================================"
     if [[ "$IS_KO" == "true" ]]; then
-      echo " ℹ️  NixOS는 선언적 OS이므로 스크립트로 패키지를 직접 설치하지 않습니다."
+      echo " ${ICO_INFO} NixOS는 선언적 OS이므로 스크립트로 패키지를 직접 설치하지 않습니다."
       echo " /etc/nixos/configuration.nix 에 원하는 입력기 설정(택 1)을 병합하세요:"
-      echo " ⚠️  주의: 반드시 파일 맨 마지막 닫는 중괄호 '}' 안쪽(위쪽)에 붙여넣으세요."
-      echo " ⚠️  주의: 파일 위쪽에 이미 'fonts.packages = ...' 줄이 있다면 중복 정의 에러가 나므로, 기존 리스트 안에 noto-fonts-cjk-sans 만 추가하세요."
+      echo " ${ICO_WARN} 주의: 반드시 파일 맨 마지막 닫는 중괄호 '}' 안쪽(위쪽)에 붙여넣으세요."
+      echo " ${ICO_WARN} 주의: 파일 위쪽에 이미 'fonts.packages = ...' 줄이 있다면 중복 정의 에러가 나므로, 기존 리스트 안에 noto-fonts-cjk-sans 만 추가하세요."
       if [[ "$_is_nixbook" == "true" ]]; then
-        echo " 📌 Nixbook 감지됨: /etc/nixbook/ 아래 파일은 자동 업데이트로 덮어쓰이므로 /etc/nixos/configuration.nix 에 병합하세요."
+        echo " ${ICO_PIN} Nixbook 감지됨: /etc/nixbook/ 아래 파일은 자동 업데이트로 덮어쓰이므로 /etc/nixos/configuration.nix 에 병합하세요."
       fi
       echo
       echo " [1] fcitx5 (fcitx5-hangul, 권장):"
@@ -2809,7 +2945,7 @@ main() {
       echo "   fonts.packages = with pkgs; [ noto-fonts-cjk-sans ];"
       echo
       echo " [2] ibus (ibus-hangul, GNOME 권장):"
-      echo "   # ⚠️ 주의: KDE Plasma 6 Wayland에서는 전역 QT_IM_MODULE/GTK_IM_MODULE과"
+      echo "   # ${ICO_WARN} 주의: KDE Plasma 6 Wayland에서는 전역 QT_IM_MODULE/GTK_IM_MODULE과"
       echo "   # IBus Wayland 가상 키보드가 충돌하여 터미널(Konsole) 등에서 안 될 수 있습니다."
       echo "   # 또한 ibus-setup에서 'Korean - Korean'(단순 키보드)이 아닌 'Korean - Hangul'을 사용하세요."
       echo "   i18n.inputMethod.enable = true;"
@@ -2818,7 +2954,7 @@ main() {
       echo "   fonts.packages = with pkgs; [ noto-fonts-cjk-sans ];"
       echo
       echo " [3] kime (Rust 기반 한국어 전용 입력기):"
-      echo "   # ⚠️ 주의: kime는 Wayland 네이티브 입력 프로토콜이나 최신 Qt6(Plasma 6 등) 지원이"
+      echo "   # ${ICO_WARN} 주의: kime는 Wayland 네이티브 입력 프로토콜이나 최신 Qt6(Plasma 6 등) 지원이"
       echo "   # 불완전해서 그쪽 창들(터미널·시작 메뉴 등)에는 입력기가 붙지 않는 증상이 자주 발생합니다."
       echo "   i18n.inputMethod.enable = true;"
       echo "   i18n.inputMethod.type = \"kime\";"
@@ -2827,11 +2963,11 @@ main() {
       echo " 상세 예시: https://github.com/stream9k/korean_input/tree/main/scripts/nixos"
       echo " 적용: sudo nixos-rebuild switch (이후 재로그인/재부팅)"
     else
-      echo " ℹ️  NixOS uses declarative configuration. Merge one IME block into /etc/nixos/configuration.nix:"
-      echo " ⚠️  Note: Paste inside (above) the final closing brace '}' of configuration.nix."
-      echo " ⚠️  Note: If 'fonts.packages = ...' already exists earlier in the file, add noto-fonts-cjk-sans to the existing list instead of duplicating it."
+      echo " ${ICO_INFO} NixOS uses declarative configuration. Merge one IME block into /etc/nixos/configuration.nix:"
+      echo " ${ICO_WARN} Note: Paste inside (above) the final closing brace '}' of configuration.nix."
+      echo " ${ICO_WARN} Note: If 'fonts.packages = ...' already exists earlier in the file, add noto-fonts-cjk-sans to the existing list instead of duplicating it."
       if [[ "$_is_nixbook" == "true" ]]; then
-        echo " 📌 Nixbook detected: files under /etc/nixbook/ are overwritten by auto-updates — merge into /etc/nixos/configuration.nix."
+        echo " ${ICO_PIN} Nixbook detected: files under /etc/nixbook/ are overwritten by auto-updates - merge into /etc/nixos/configuration.nix."
       fi
       echo
       echo " [1] fcitx5 (fcitx5-hangul, recommended):"
@@ -2846,7 +2982,7 @@ main() {
       echo "   fonts.packages = with pkgs; [ noto-fonts-cjk-sans ];"
       echo
       echo " [2] ibus (ibus-hangul, recommended for GNOME):"
-      echo "   # ⚠️ Warning: On KDE Plasma 6 Wayland, global QT_IM_MODULE/GTK_IM_MODULE"
+      echo "   # ${ICO_WARN} Warning: On KDE Plasma 6 Wayland, global QT_IM_MODULE/GTK_IM_MODULE"
       echo "   # conflicts with IBus Wayland virtual keyboard (may fail in Konsole/terminals)."
       echo "   # Also use 'Korean - Hangul' (not 'Korean - Korean' layout) in ibus-setup."
       echo "   i18n.inputMethod.enable = true;"
@@ -2855,7 +2991,7 @@ main() {
       echo "   fonts.packages = with pkgs; [ noto-fonts-cjk-sans ];"
       echo
       echo " [3] kime (Rust-based Korean IME):"
-      echo "   # ⚠️ Warning: kime has incomplete support for Wayland native input protocols"
+      echo "   # ${ICO_WARN} Warning: kime has incomplete support for Wayland native input protocols"
       echo "   # and Qt6 (e.g., Plasma 6), so it often fails to attach in terminals or app launchers."
       echo "   i18n.inputMethod.enable = true;"
       echo "   i18n.inputMethod.type = \"kime\";"
@@ -3339,49 +3475,49 @@ EOF
   fi
 
   # 재부팅/재로그인 후 1회성 안내 팝업 자동시작 등록
-  register_first_login_guide "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$IS_KO" "$SELECTED_IME" "$DESKTOP"
+  register_first_login_guide "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$GUIDE_IS_KO" "$SELECTED_IME" "$DESKTOP"
 
   echo
   echo "============================================================"
   if [[ "$IS_KO" == "true" ]]; then
-    echo " 🎉 한글 입력기 및 한글 폰트 설치 완료! ($pretty_name / $FAMILY / $SELECTED_IME)"
+    echo " ${ICO_DONE} 한글 입력기 및 한글 폰트 설치 완료! ($pretty_name / $FAMILY / $SELECTED_IME)"
     if [[ "$need_reboot" == "true" ]]; then
-      echo " ⚠️  불변 OS 감지: 변경 사항 적용을 위해 반드시 재부팅하세요 (systemctl reboot)."
+      echo " ${ICO_WARN} 불변 OS 감지: 변경 사항 적용을 위해 반드시 재부팅하세요 (systemctl reboot)."
     else
-      echo " 👉 로그아웃 후 다시 로그인(또는 재부팅)하면 적용됩니다."
+      echo " ${ICO_ARROW} 로그아웃 후 다시 로그인(또는 재부팅)하면 적용됩니다."
     fi
     if [[ "$SELECTED_IME" == "ibus" ]]; then
-      echo " ⌨️  전환: Ctrl+Space 또는 한/영 키 | 세부 설정: ibus-setup"
+      echo " ${ICO_KEY} 전환: Ctrl+Space 또는 한/영 키 | 세부 설정: ibus-setup"
     else
       if [[ "$DESKTOP" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]]; then
-        echo " 🖥️  KDE Plasma 가상 키보드(Fcitx 5) 자동 설정 완료 (미적용 시: 시스템 설정 → 입력 장치 → 가상 키보드 확인)"
+        echo " ${ICO_MON} KDE Plasma 가상 키보드(Fcitx 5) 자동 설정 완료 (미적용 시: 시스템 설정 → 입력 장치 → 가상 키보드 확인)"
       fi
-      echo " ⌨️  전환: 한/영 키, Ctrl+Space"
-      echo " 💡 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R)를 전환키로 추가할 수 있습니다."
+      echo " ${ICO_KEY} 전환: 한/영 키, Ctrl+Space"
+      echo " ${ICO_TIP} 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R)를 전환키로 추가할 수 있습니다."
       echo "    (Firefox 메뉴바와 충돌 시: 설정 → 키보드 → 키바인딩 → 키보드 옵션에서 '오른쪽 ALT를 한/영키로 만들기' 체크)"
-      echo " ⚙️  설정: fcitx5-configtool | 진단: fcitx5-diagnose"
+      echo " ${ICO_CFG} 설정: fcitx5-configtool | 진단: fcitx5-diagnose"
     fi
-    echo " 📝 로그: $LOG_FILE"
-    echo " 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
+    echo " ${ICO_LOG} 로그: $LOG_FILE"
+    echo " ${ICO_SEARCH} 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
   else
-    echo " 🎉 Korean Input Method & Noto CJK Fonts Installed! ($pretty_name / $FAMILY / $SELECTED_IME)"
+    echo " ${ICO_DONE} Korean Input Method & Noto CJK Fonts Installed! ($pretty_name / $FAMILY / $SELECTED_IME)"
     if [[ "$need_reboot" == "true" ]]; then
-      echo " ⚠️  Immutable OS detected: REBOOT required to apply changes (systemctl reboot)."
+      echo " ${ICO_WARN} Immutable OS detected: REBOOT required to apply changes (systemctl reboot)."
     else
-      echo " 👉 Please log out and log back in (or reboot) to activate."
+      echo " ${ICO_ARROW} Please log out and log back in (or reboot) to activate."
     fi
     if [[ "$SELECTED_IME" == "ibus" ]]; then
-      echo " ⌨️  Toggle: Ctrl+Space or Hangul key | Config: ibus-setup"
+      echo " ${ICO_KEY} Toggle: Ctrl+Space or Hangul key | Config: ibus-setup"
     else
       if [[ "$DESKTOP" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]]; then
-        echo " 🖥️  KDE Plasma Virtual Keyboard (Fcitx 5) auto-configured (if inactive, check System Settings -> Input Devices -> Virtual Keyboard)"
+        echo " ${ICO_MON} KDE Plasma Virtual Keyboard (Fcitx 5) auto-configured (if inactive, check System Settings -> Input Devices -> Virtual Keyboard)"
       fi
-      echo " ⌨️  Toggle keys: Hangul key, Ctrl+Space"
-      echo " 💡 US Keyboard tip: You can bind Right Alt (Alt_R) in 'fcitx5-configtool' -> Global Options."
-      echo " ⚙️  Config: fcitx5-configtool | Diagnose: fcitx5-diagnose"
+      echo " ${ICO_KEY} Toggle keys: Hangul key, Ctrl+Space"
+      echo " ${ICO_TIP} US Keyboard tip: You can bind Right Alt (Alt_R) in 'fcitx5-configtool' -> Global Options."
+      echo " ${ICO_CFG} Config: fcitx5-configtool | Diagnose: fcitx5-diagnose"
     fi
-    echo " 📝 Log: $LOG_FILE"
-    echo " 🔍 Troubleshooting: If Korean input doesn't work, refer to Step 3 (Post-Install Verification) at https://stream9k.github.io/korean_input/"
+    echo " ${ICO_LOG} Log: $LOG_FILE"
+    echo " ${ICO_SEARCH} Troubleshooting: If Korean input doesn't work, refer to Step 3 (Post-Install Verification) at https://stream9k.github.io/korean_input/"
   fi
   echo "============================================================"
 }
