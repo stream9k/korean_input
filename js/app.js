@@ -32,7 +32,7 @@ const I18N = {
     step0Desc: "<code>git</code> 설치도, 실행 권한(<code>chmod +x</code>) 변경도 필요 없습니다. 터미널에 아래 명령어 한 줄만 붙여넣으면 사용 중인 배포판(Garuda, Arch, Mint, Ubuntu, Fedora 등)을 자동 감지해 설치합니다. <strong style=\"color:var(--success);\">대부분 0단계 스크립트로 한방에 설치가 끝나며, 설치가 완료되면 1단계로 가실 필요가 없습니다.</strong>",
     btnCopyAutoOneliner: "📋 원라인 복사",
     btnDownloadAuto: "⬇️ 만능 install.sh 다운로드",
-    step0Hint: "💡 파일로 직접 받으신 경우 권한 변경(<code>chmod +x</code>) 없이 <code>sudo bash ~/Downloads/install.sh</code> 로 바로 실행할 수 있습니다.<br>💡 IBus를 선호하시는 경우 실행 확인 단계에서 <code>ibus</code>를 입력하거나 <code>--ibus</code> 옵션(<code>... | sudo bash -s -- --ibus</code>)을 전달하세요.",
+    step0Hint: "💡 파일로 직접 받으신 경우 권한 변경(<code>chmod +x</code>) 없이 <code>sudo bash ~/Downloads/install.sh</code> 로 바로 실행할 수 있습니다.<br>💡 IBus를 선호하시는 경우 실행 확인 단계에서 <code>ibus</code>를 입력하거나 <code>--ibus</code> 옵션(<code>... | sudo bash -s -- --ibus</code>)을 전달하세요.<br>💡 <strong>Alpine Linux</strong>처럼 <code>curl</code>·<code>sudo</code>·<code>bash</code>가 기본 설치되지 않은 경량 배포판은 아래 1단계에서 <strong>Alpine Linux</strong>를 선택해 <code>wget ... | doas sh</code> 명령을 사용하세요.",
     step1Kicker: "배포판/에디션 선택형 : 배포판과 에디션을 선택하면 맞춤 스크립트를 생성해 드립니다",
     step1Title: "📋 1단계: 배포판 선택",
     searchLabel: "배포판·데스크톱 빠른 검색",
@@ -98,6 +98,7 @@ const I18N = {
     nixHint: "💡 <code>.nix</code> 파일은 실행 스크립트가 아니며 <code>/etc/nixos/configuration.nix</code> 에 병합해 적용합니다.",
     shOnelinerLabel: "원라인 설치 명령어 (git·chmod 불필요):",
     shHint: (shellCmd, file) => `💡 파일로 다운로드했다면 <code>chmod +x</code> 없이 <code>sudo ${shellCmd} ~/Downloads/${file}</code> 로 바로 실행하세요.`,
+    alpineHint: (rawUrl, file, allowIbusSwitch) => `💡 이미 <code>su root</code>로 root 셸(<code>#</code>)에 들어온 상태라면 <code>doas</code> 없이 <code>wget -qO- ${rawUrl} | sh</code> 로 바로 실행하세요.<br>💡 파일로 다운로드했다면 <code>doas sh ~/Downloads/${file}</code> (root 셸에서는 <code>sh ~/Downloads/${file}</code>)로 실행하세요.${allowIbusSwitch ? `<br>💡 IBus를 원하시면 확인 프롬프트에서 <code>ibus</code>를 입력하거나 <code>... | doas sh -s -- --ibus</code> 옵션을 전달하세요.` : ""}`,
     matrixSummary: (v, b, e) => `검증: ${v} · 베타: ${b} · 실험적: ${e}`,
     matrixBadgeTitle: "클릭해서 바로 선택",
     searchNeedQuery: "검색어를 입력해 주세요",
@@ -124,7 +125,7 @@ const I18N = {
     step0Desc: "No <code>git</code> required, no <code>chmod +x</code> needed. Paste this single command into your terminal to auto-detect your distro (Garuda, Arch, Mint, Ubuntu, Fedora, etc.) and install Korean input + Noto CJK fonts. <strong style=\"color:var(--success);\">For most users, this Step 0 script finishes everything in one shot — if it succeeds, you do not need to proceed to Step 1.</strong>",
     btnCopyAutoOneliner: "📋 Copy One-Liner",
     btnDownloadAuto: "⬇️ Download install.sh",
-    step0Hint: "💡 If you downloaded the file manually, run <code>sudo bash ~/Downloads/install.sh</code> directly without <code>chmod +x</code>.<br>💡 Prefer IBus? Type <code>ibus</code> at the confirmation prompt or pass <code>--ibus</code> (<code>... | sudo bash -s -- --ibus</code>).",
+    step0Hint: "💡 If you downloaded the file manually, run <code>sudo bash ~/Downloads/install.sh</code> directly without <code>chmod +x</code>.<br>💡 Prefer IBus? Type <code>ibus</code> at the confirmation prompt or pass <code>--ibus</code> (<code>... | sudo bash -s -- --ibus</code>).<br>💡 On minimal distros without <code>curl</code>/<code>sudo</code>/<code>bash</code> (e.g. <strong>Alpine Linux</strong>), select <strong>Alpine Linux</strong> in Step 1 below to use the POSIX <code>wget ... | doas sh</code> installer.",
     step1Kicker: "Distro / Edition Selection : Select your Linux distribution and edition to generate a tailored setup script",
     step1Title: "📋 Step 1: Select Distribution",
     searchLabel: "Quick Search (Distro / Desktop)",
@@ -190,6 +191,7 @@ const I18N = {
     nixHint: "💡 <code>.nix</code> is declarative configuration, not a shell script. Merge it into <code>/etc/nixos/configuration.nix</code>.",
     shOnelinerLabel: "One-Line Install Command (No git / chmod needed):",
     shHint: (shellCmd, file) => `💡 If downloaded locally, run <code>sudo ${shellCmd} ~/Downloads/${file}</code> without <code>chmod +x</code>.`,
+    alpineHint: (rawUrl, file, allowIbusSwitch) => `💡 If you are already in a <code>su root</code> shell (<code>#</code>), run without <code>doas</code>: <code>wget -qO- ${rawUrl} | sh</code>.<br>💡 If downloaded locally, run <code>doas sh ~/Downloads/${file}</code> (or <code>sh ~/Downloads/${file}</code> as root).${allowIbusSwitch ? `<br>💡 Prefer IBus? Type <code>ibus</code> at the confirmation prompt or pass <code>... | doas sh -s -- --ibus</code>.` : ""}`,
     matrixSummary: (v, b, e) => `Verified: ${v} · Beta: ${b} · Experimental: ${e}`,
     matrixBadgeTitle: "Click to select this edition",
     searchNeedQuery: "Please enter a search keyword",
@@ -593,6 +595,10 @@ function generateScript() {
     if (onelinerLabel) onelinerLabel.textContent = t.nixOnelinerLabel;
     oneliner.textContent = t.nixOnelinerBody(rawUrl, scriptFileName);
     localRunHint.innerHTML = t.nixHint;
+  } else if (distroKey === "alpine" || (distroKey === "ibus" && editionKey === "alpine")) {
+    if (onelinerLabel) onelinerLabel.textContent = t.shOnelinerLabel;
+    oneliner.textContent = `wget -qO- ${rawUrl} | doas sh`;
+    localRunHint.innerHTML = t.alpineHint(rawUrl, scriptFileName, distroKey === "alpine");
   } else {
     const shellCmd = distroKey === "alpine" ? "sh" : "bash";
     if (onelinerLabel) onelinerLabel.textContent = t.shOnelinerLabel;

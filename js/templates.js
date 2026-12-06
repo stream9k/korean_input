@@ -142,8 +142,10 @@ const POST_LOGIN_GUIDE_SNIPPET = (distroName, isKde = false) => `
   local GUIDE_DESK="$TARGET_HOME/.config/autostart/hangul-first-login-guide.desktop"
   mkdir -p "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
 
-  cat > "$GUIDE_BIN" <<'GUIDE_EOF'
-#!/usr/bin/env bash
+  {
+    printf '#!/bin/sh\\n'
+    printf 'LOG_PATH="%s"\\n' "$LOG_FILE"
+    cat <<'GUIDE_EOF'
 sleep 2
 TITLE="리눅스 한글 입력기 안내"
 MSG="🎉 ${distroName} 한글 입력기 설정이 완료되었습니다!
@@ -151,7 +153,7 @@ MSG="🎉 ${distroName} 한글 입력기 설정이 완료되었습니다!
 ${isKde ? "🖥️  KDE Plasma 가상 키보드(Fcitx 5) 자동 설정됨 (미적용 시: 시스템 설정 → 입력 장치 → 가상 키보드 확인)\n\n" : ""}⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
 💡 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R) 등록 가능
 ⚙️  설정: fcitx5-configtool | 진단: fcitx5-diagnose
-📝 로그: $LOG_FILE
+📝 로그: $LOG_PATH
 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증) 참고
 
 (💡 이 안내창은 재부팅 후 1회만 표시되며 자동으로 삭제됩니다.)"
@@ -166,6 +168,7 @@ fi
 rm -f "$HOME/.config/autostart/hangul-first-login-guide.desktop"
 rm -f "$0"
 GUIDE_EOF
+  } > "$GUIDE_BIN"
   chmod +x "$GUIDE_BIN"
 
   cat > "$GUIDE_DESK" <<GUIDE_DSK_EOF
@@ -1582,15 +1585,39 @@ run_user_gsettings() {
   fi
 }
 
+_proc_matches_uid() {
+  _pm_uid="$1"
+  _pm_proc="$2"
+  _pm_len=$(printf '%s' "$_pm_proc" | wc -c)
+  for _pm_dir in /proc/[0-9]*; do
+    [ -r "$_pm_dir/status" ] || continue
+    _pm_puid=$(awk '/^Uid:/ {print $2; exit}' "$_pm_dir/status" 2>/dev/null || true)
+    [ "$_pm_puid" = "$_pm_uid" ] || continue
+    _pm_pid="\${_pm_dir#/proc/}"
+    if [ "$_pm_len" -gt 15 ]; then
+      _pm_cmd=$(tr '\\0' ' ' < "$_pm_dir/cmdline" 2>/dev/null || true)
+      if printf '%s\\n' "$_pm_cmd" | grep -qE "(^|/)\${_pm_proc}([[:space:]]|$)"; then
+        echo "$_pm_pid"
+      fi
+    else
+      _pm_name=$(awk '/^Name:/ {print $2; exit}' "$_pm_dir/status" 2>/dev/null || true)
+      [ "$_pm_name" = "$_pm_proc" ] && echo "$_pm_pid"
+    fi
+  done
+}
+
 proc_running() {
   _pr_uid="$1"
   _pr_proc="$2"
-  command -v pgrep >/dev/null 2>&1 || return 1
-  _pr_len=$(printf '%s' "$_pr_proc" | wc -c)
-  if [ "$_pr_len" -gt 15 ]; then
-    pgrep -u "$_pr_uid" -f "(^|/)\${_pr_proc}([[:space:]]|$)" >/dev/null 2>&1
+  if command -v pgrep >/dev/null 2>&1 && pgrep -V >/dev/null 2>&1; then
+    _pr_len=$(printf '%s' "$_pr_proc" | wc -c)
+    if [ "$_pr_len" -gt 15 ]; then
+      pgrep -u "$_pr_uid" -f "(^|/)\${_pr_proc}([[:space:]]|$)" >/dev/null 2>&1
+    else
+      pgrep -u "$_pr_uid" -x "$_pr_proc" >/dev/null 2>&1
+    fi
   else
-    pgrep -u "$_pr_uid" -x "$_pr_proc" >/dev/null 2>&1
+    [ -n "$(_proc_matches_uid "$_pr_uid" "$_pr_proc")" ]
   fi
 }
 
@@ -1598,20 +1625,29 @@ proc_kill() {
   _pk_uid="$1"
   _pk_proc="$2"
   _pk_sig="\${3:-}"
-  command -v pkill >/dev/null 2>&1 || return 0
-  _pk_len=$(printf '%s' "$_pk_proc" | wc -c)
-  if [ "$_pk_len" -gt 15 ]; then
-    if [ -n "$_pk_sig" ]; then
-      pkill "$_pk_sig" -u "$_pk_uid" -f "(^|/)\${_pk_proc}([[:space:]]|$)" 2>/dev/null || true
+  if command -v pkill >/dev/null 2>&1 && pkill -V >/dev/null 2>&1; then
+    _pk_len=$(printf '%s' "$_pk_proc" | wc -c)
+    if [ "$_pk_len" -gt 15 ]; then
+      if [ -n "$_pk_sig" ]; then
+        pkill "$_pk_sig" -u "$_pk_uid" -f "(^|/)\${_pk_proc}([[:space:]]|$)" 2>/dev/null || true
+      else
+        pkill -u "$_pk_uid" -f "(^|/)\${_pk_proc}([[:space:]]|$)" 2>/dev/null || true
+      fi
     else
-      pkill -u "$_pk_uid" -f "(^|/)\${_pk_proc}([[:space:]]|$)" 2>/dev/null || true
+      if [ -n "$_pk_sig" ]; then
+        pkill "$_pk_sig" -u "$_pk_uid" -x "$_pk_proc" 2>/dev/null || true
+      else
+        pkill -u "$_pk_uid" -x "$_pk_proc" 2>/dev/null || true
+      fi
     fi
   else
-    if [ -n "$_pk_sig" ]; then
-      pkill "$_pk_sig" -u "$_pk_uid" -x "$_pk_proc" 2>/dev/null || true
-    else
-      pkill -u "$_pk_uid" -x "$_pk_proc" 2>/dev/null || true
-    fi
+    for _pk_pid in $(_proc_matches_uid "$_pk_uid" "$_pk_proc"); do
+      if [ -n "$_pk_sig" ]; then
+        kill "$_pk_sig" "$_pk_pid" 2>/dev/null || true
+      else
+        kill "$_pk_pid" 2>/dev/null || true
+      fi
+    done
   fi
 }
 
@@ -1635,9 +1671,14 @@ detect_desktop() {
   fi
   _pf_d=$(run_as_user_sh "$_pf_u" 'printf "%s\\n" "\${XDG_CURRENT_DESKTOP:-\${DESKTOP_SESSION:-}}"' 2>/dev/null | head -n 1 || true)
   [ -n "$_pf_d" ] && { echo "$_pf_d"; return; }
-  if [ -n "$_pf_uid" ] && command -v pgrep >/dev/null 2>&1; then
+  if [ -n "$_pf_uid" ]; then
+    if proc_running "$_pf_uid" "plasmashell"; then echo "KDE"; return; fi
+    if proc_running "$_pf_uid" "gnome-shell"; then echo "GNOME"; return; fi
+    if proc_running "$_pf_uid" "xfce4-session"; then echo "XFCE"; return; fi
+    if proc_running "$_pf_uid" "mate-session"; then echo "MATE"; return; fi
+    if proc_running "$_pf_uid" "lxqt-session"; then echo "LXQt"; return; fi
     for _pf_wm in openbox bspwm i3 sway Hyprland icewm fluxbox jwm; do
-      if pgrep -u "$_pf_uid" -x "$_pf_wm" >/dev/null 2>&1; then
+      if proc_running "$_pf_uid" "$_pf_wm"; then
         echo "$_pf_wm"; return
       fi
     done
@@ -1663,7 +1704,10 @@ detect_session_type() {
   if ls "/run/user/$_pf_uid"/wayland-* >/dev/null 2>&1 || [ -n "\${WAYLAND_DISPLAY:-}" ]; then
     echo "wayland"; return
   fi
-  if [ -n "\${DISPLAY:-}" ]; then
+  if [ -n "$_pf_uid" ] && { proc_running "$_pf_uid" "kwin_wayland" || proc_running "$_pf_uid" "sway" || proc_running "$_pf_uid" "Hyprland"; }; then
+    echo "wayland"; return
+  fi
+  if [ -n "\${DISPLAY:-}" ] || ls /tmp/.X11-unix/X* >/dev/null 2>&1; then
     echo "x11"; return
   fi
   echo "unknown"
@@ -1680,7 +1724,7 @@ detect_existing_ime() {
   _pf_sep=""
   for _pf_im in fcitx5 fcitx ibus-daemon kime; do
     _pf_running=false
-    if command -v pgrep >/dev/null 2>&1 && pgrep -u "$_pf_uid" -x "$_pf_im" >/dev/null 2>&1; then
+    if proc_running "$_pf_uid" "$_pf_im"; then
       _pf_running=true
     fi
     if command -v "$_pf_im" >/dev/null 2>&1 || [ "$_pf_running" = "true" ]; then
@@ -2302,7 +2346,7 @@ const SCRIPT_TEMPLATES = {
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 BACKUP_DIR="/root/hangul-backup-$(date +%Y%m%d-%H%M%S)"
 ${PREFLIGHT_COMMON_BASH}
@@ -2547,7 +2591,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2736,7 +2780,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2930,7 +2974,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3248,7 +3292,7 @@ ${step4Note}
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3781,13 +3825,17 @@ main "$@"
 `,
 
   // ─── ibus-hangul (GNOME 친화 대안) ───
-  "ibus": (params) => `#!/usr/bin/env bash
+  "ibus": (params) => {
+    if (params.editionKey === "alpine" || params.scriptId === "ibus-alpine") {
+      return SCRIPT_TEMPLATES["alpine"]({ ...params, defaultIme: "ibus", scriptDir: "ibus" });
+    }
+    return `#!/usr/bin/env bash
 # ${params.distroName} ${params.editionLabel} - ${params.scriptId === "antix" ? "antiX 권장 한글 입력기(ibus-hangul)" : "ibus-hangul (GNOME 친화 대안 한글 입력기)"} 자동 설치
 # 실행: curl -sL https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/${params.scriptDir || "ibus"}/${params.scriptId}.sh | sudo bash
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-ibus-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -4259,7 +4307,8 @@ ${IBUS_POST_LOGIN_GUIDE_SNIPPET(params.distroName, params.scriptId)}
   echo "============================================================"
 }
 main "$@"
-`,
+`;
+  },
 
   // ─── kime (대안) ───
   "kime": (params) => `#!/usr/bin/env bash
@@ -4268,7 +4317,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-kime-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5493,7 +5542,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5645,7 +5694,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5822,7 +5871,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5958,7 +6007,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6117,101 +6166,587 @@ main "$@"
 `,
 
   // ─── Alpine Linux ───
-  "alpine": (params) => `#!/usr/bin/env sh
-# ${params.distroName} ${params.editionLabel} - 한글 입력기(fcitx5-hangul) 자동 설치
-# 실행: curl -sL https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/alpine/${params.scriptId}.sh | sudo sh
+  "alpine": (params) => {
+    const defaultIme = params.defaultIme === "ibus" ? "ibus" : "fcitx5";
+    const scriptDir = params.scriptDir || "alpine";
+    const logPrefix = defaultIme === "ibus" ? "install-ibus" : "install-hangul";
+    const imeTitle = defaultIme === "ibus" ? "ibus-hangul" : "fcitx5-hangul";
+    return `#!/usr/bin/env sh
+# ${params.distroName} ${params.editionLabel} - 한글 입력기(${imeTitle}) 자동 설치
+# 실행 (일반 사용자 + doas): wget -qO- https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/${scriptDir}/${params.scriptId}.sh | doas sh
+# 실행 (이미 su root 상태):  wget -qO- https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/${scriptDir}/${params.scriptId}.sh | sh
 
 set -eu
 
-SCRIPT_VERSION="1.7.6"
-LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
+SCRIPT_VERSION="1.7.7"
+LOG_FILE="/var/log/${logPrefix}-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_SH}
-require_root() { [ "$(id -u)" -eq 0 ] || err "root 권한 필요: sudo sh $0"; }
+SELECTED_IME="${defaultIme}"
+for _al_arg in "$@"; do
+  case "$_al_arg" in
+    --ibus|--ime=ibus) SELECTED_IME="ibus" ;;
+    --fcitx5|--ime=fcitx5) SELECTED_IME="fcitx5" ;;
+    --ime=*) err "지원하지 않는 --ime 값입니다: \${_al_arg#--ime=} (fcitx5 또는 ibus만 지원)" ;;
+  esac
+done
+
+require_root() { [ "$(id -u)" -eq 0 ] || err "root 권한 필요: doas sh $0 (또는 su root 후 sh $0)"; }
 
 detect_user() {
   u="\${SUDO_USER:-}"
   [ -n "$u" ] && [ "$u" != "root" ] && { echo "$u"; return; }
+  u="\${DOAS_USER:-}"
+  [ -n "$u" ] && [ "$u" != "root" ] && { echo "$u"; return; }
   u=$(logname 2>/dev/null || true)
   [ -n "$u" ] && [ "$u" != "root" ] && { echo "$u"; return; }
-  u=$(who | awk '{print $1}' | head -n 1 || true)
+  u=$(who 2>/dev/null | awk '{print $1}' | head -n 1 || true)
   [ -n "$u" ] && [ "$u" != "root" ] && { echo "$u"; return; }
-  err "대상 사용자 탐지 실패"
+  case "$PWD" in
+    /home/*)
+      u=$(printf '%s' "$PWD" | awk -F/ 'NF>=3 && $2=="home" {print $3}')
+      if [ -n "$u" ] && [ "$u" != "root" ] && awk -F: -v u="$u" '$1==u && $3>=1000 && $3<65534 {found=1} END{exit !found}' /etc/passwd 2>/dev/null; then
+        echo "$u"; return
+      fi
+      ;;
+  esac
+  u=$(awk -F: '$3>=1000 && $3<65534 && $1!="nobody" && $7 !~ /(nologin|false)$/ {print $1; exit}' /etc/passwd 2>/dev/null || true)
+  [ -n "$u" ] && [ "$u" != "root" ] && { echo "$u"; return; }
+  err "대상 사용자 탐지 실패 (SUDO_USER=<사용자명> sh $0 로 실행하세요)"
+}
+
+alpine_is_kde() {
+  _ak_home="$1"
+  _ak_desk="\${2:-}"
+  case "$_ak_desk" in
+    *[Kk][Dd][Ee]*|*[Pp][Ll][Aa][Ss][Mm][Aa]*) echo "true"; return ;;
+  esac
+  case "\${XDG_CURRENT_DESKTOP:-}" in
+    *[Kk][Dd][Ee]*|*[Pp][Ll][Aa][Ss][Mm][Aa]*) echo "true"; return ;;
+  esac
+  if [ -z "$_ak_desk" ] || [ "$_ak_desk" = "unknown" ]; then
+    if command -v plasmashell >/dev/null 2>&1 || \
+       command -v kwin_wayland >/dev/null 2>&1 || \
+       command -v kwriteconfig6 >/dev/null 2>&1 || \
+       command -v kwriteconfig5 >/dev/null 2>&1 || \
+       [ -f "$_ak_home/.config/kwinrc" ]; then
+      echo "true"; return
+    fi
+  fi
+  echo "false"
+}
+
+alpine_is_kde6_wayland() {
+  _ak_will="$1"
+  _ak_st="$2"
+  [ "$_ak_will" = "true" ] || { echo "false"; return; }
+  [ "$_ak_st" = "wayland" ] || { echo "false"; return; }
+  if command -v kwriteconfig6 >/dev/null 2>&1 || command -v qdbus6 >/dev/null 2>&1; then
+    echo "true"; return
+  fi
+  if command -v plasmashell >/dev/null 2>&1 && plasmashell --version 2>/dev/null | grep -qE '(^|[[:space:]])6\\.'; then
+    echo "true"; return
+  fi
+  echo "false"
+}
+
+alpine_append_env_lines() {
+  _ae_file="$1"
+  _ae_uid="$2"
+  _ae_gid="$3"
+  _ae_im="$4"
+  _ae_mode="\${5:-full}"
+  _ae_dir=$(dirname "$_ae_file")
+  [ -d "$_ae_dir" ] || mkdir -p "$_ae_dir"
+  if [ "$_ae_mode" = "xmodifiers" ]; then
+    if ! grep -qE '^[[:space:]]*(export[[:space:]]+)?XMODIFIERS=' "$_ae_file" 2>/dev/null; then
+      if [ -s "$_ae_file" ] && [ -n "$(tail -c 1 "$_ae_file" 2>/dev/null | tr -d '\\n')" ]; then
+        printf '\\n' >> "$_ae_file"
+      fi
+      if [ "$_ae_file" = "/etc/environment" ]; then
+        printf '\\n# %s environment variables (XWayland)\\nXMODIFIERS=@im=%s\\n' "$_ae_im" "$_ae_im" >> "$_ae_file"
+      else
+        printf '\\n# %s environment variables (XWayland)\\nexport XMODIFIERS=@im=%s\\n' "$_ae_im" "$_ae_im" >> "$_ae_file"
+      fi
+    fi
+  else
+    if ! grep -q "GTK_IM_MODULE=$_ae_im" "$_ae_file" 2>/dev/null; then
+      if [ -s "$_ae_file" ] && [ -n "$(tail -c 1 "$_ae_file" 2>/dev/null | tr -d '\\n')" ]; then
+        printf '\\n' >> "$_ae_file"
+      fi
+      if [ "$_ae_file" = "/etc/environment" ]; then
+        printf '\\n# %s 환경변수\\nGTK_IM_MODULE=%s\\nQT_IM_MODULE=%s\\nXMODIFIERS=@im=%s\\n' "$_ae_im" "$_ae_im" "$_ae_im" "$_ae_im" >> "$_ae_file"
+      else
+        printf '\\n# %s 환경변수\\nexport GTK_IM_MODULE=%s\\nexport QT_IM_MODULE=%s\\nexport XMODIFIERS=@im=%s\\n' "$_ae_im" "$_ae_im" "$_ae_im" "$_ae_im" >> "$_ae_file"
+      fi
+    fi
+  fi
+  if [ "$_ae_file" != "/etc/environment" ]; then
+    chown "$_ae_uid:$_ae_gid" "$_ae_file" 2>/dev/null || true
+  fi
+}
+
+alpine_install_apk_pkgs() {
+  _ai_ime="$1"
+  apk update
+  _ai_core="fcitx5"
+  [ "$_ai_ime" = "ibus" ] && _ai_core="ibus"
+  if ! apk search -x "$_ai_core" 2>/dev/null | grep -q .; then
+    err "Alpine 'community' 저장소에서 $_ai_core 패키지를 찾지 못했습니다. /etc/apk/repositories 에서 community 저장소 주석을 해제한 뒤 다시 실행하세요."
+  fi
+  _ai_pkgs=""
+  if [ "$_ai_ime" = "ibus" ]; then
+    _ai_pkgs="ibus ibus-hangul"
+    for _ai_cand in ibus-gtk3 ibus-gtk4 ibus-qt; do
+      if apk search -x "$_ai_cand" 2>/dev/null | grep -q .; then
+        _ai_pkgs="$_ai_pkgs $_ai_cand"
+      fi
+    done
+  else
+    _ai_pkgs="fcitx5 fcitx5-hangul fcitx5-configtool"
+    for _ai_cand in fcitx5-gtk fcitx5-gtk2 fcitx5-gtk3 fcitx5-gtk4 fcitx5-qt fcitx5-qt-qt5 fcitx5-qt-qt6; do
+      if apk search -x "$_ai_cand" 2>/dev/null | grep -q .; then
+        _ai_pkgs="$_ai_pkgs $_ai_cand"
+      fi
+    done
+  fi
+  for _ai_cand in font-noto-cjk fonts-noto-cjk-ttf fonts-noto-cjk; do
+    if apk search -x "$_ai_cand" 2>/dev/null | grep -q .; then
+      _ai_pkgs="$_ai_pkgs $_ai_cand"
+      break
+    fi
+  done
+  # shellcheck disable=SC2086
+  apk add $_ai_pkgs
+}
+
+alpine_clear_shortcut_conflicts() {
+  _ac_u="$1"
+  _ac_uid="$2"
+  _ac_home="$3"
+  _ac_desk="\${4:-}"
+  command -v gsettings >/dev/null 2>&1 || return 0
+  case "$_ac_desk" in
+    *[Cc][Ii][Nn][Nn][Aa][Mm][Oo][Nn]*)
+      run_user_gsettings "$_ac_u" "$_ac_uid" "$_ac_home" set org.cinnamon.desktop.keybindings.wm switch-input-source "[]" 2>/dev/null || true
+      run_user_gsettings "$_ac_u" "$_ac_uid" "$_ac_home" set org.cinnamon.desktop.keybindings.wm switch-input-source-backward "[]" 2>/dev/null || true
+      run_user_gsettings "$_ac_u" "$_ac_uid" "$_ac_home" set org.gnome.desktop.wm.keybindings switch-input-source "[]" 2>/dev/null || true
+      run_user_gsettings "$_ac_u" "$_ac_uid" "$_ac_home" set org.gnome.desktop.wm.keybindings switch-input-source-backward "[]" 2>/dev/null || true
+      ok "데스크톱 단축키 충돌 해제 완료 ($_ac_desk)"
+      ;;
+    *[Gg][Nn][Oo][Mm][Ee]*|*[Bb][Uu][Dd][Gg][Ii][Ee]*|*[Uu][Nn][Ii][Tt][Yy]*|*[Pp][Aa][Nn][Tt][Hh][Ee][Oo][Nn]*|*[Cc][Oo][Ss][Mm][Ii][Cc]*)
+      run_user_gsettings "$_ac_u" "$_ac_uid" "$_ac_home" set org.gnome.desktop.wm.keybindings switch-input-source "[]" 2>/dev/null || true
+      run_user_gsettings "$_ac_u" "$_ac_uid" "$_ac_home" set org.gnome.desktop.wm.keybindings switch-input-source-backward "[]" 2>/dev/null || true
+      ok "데스크톱 단축키 충돌 해제 완료 ($_ac_desk)"
+      ;;
+  esac
+}
+
+alpine_configure_kde_vk() {
+  _kv_home="$1"
+  _kv_uid="$2"
+  _kv_gid="$3"
+  _kv_user="$4"
+  _kv_desk="\${5:-}"
+  _kv_is=$(alpine_is_kde "$_kv_home" "$_kv_desk")
+  [ "$_kv_is" = "true" ] || return 0
+
+  _kv_desk_file="/usr/share/applications/org.fcitx.Fcitx5.desktop"
+  if [ -f /usr/share/applications/fcitx5-wayland-launcher.desktop ]; then
+    _kv_desk_file="/usr/share/applications/fcitx5-wayland-launcher.desktop"
+  fi
+  _kv_kwinrc="$_kv_home/.config/kwinrc"
+  mkdir -p "$_kv_home/.config"
+  if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 --file "$_kv_kwinrc" --group Wayland --key InputMethod "$_kv_desk_file" 2>/dev/null || true
+  elif command -v kwriteconfig5 >/dev/null 2>&1; then
+    kwriteconfig5 --file "$_kv_kwinrc" --group Wayland --key InputMethod "$_kv_desk_file" 2>/dev/null || true
+  elif [ -f "$_kv_kwinrc" ]; then
+    awk -v im="$_kv_desk_file" '
+      BEGIN { in_wayland=0; found_wayland=0; updated=0 }
+      /^\\[Wayland\\]$/ { in_wayland=1; found_wayland=1; print; next }
+      /^\\[/ {
+        if (in_wayland && !updated) { print "InputMethod=" im; updated=1 }
+        in_wayland=0; print; next
+      }
+      in_wayland && /^InputMethod(\\[\\$e\\])?=/ {
+        if (!updated) { print "InputMethod=" im; updated=1 }
+        next
+      }
+      { print }
+      END {
+        if (in_wayland && !updated) { print "InputMethod=" im }
+        else if (!found_wayland) { print ""; print "[Wayland]"; print "InputMethod=" im }
+      }
+    ' "$_kv_kwinrc" > "\${_kv_kwinrc}.tmp" && mv "\${_kv_kwinrc}.tmp" "$_kv_kwinrc"
+  else
+    printf '[Wayland]\\nInputMethod=%s\\n' "$_kv_desk_file" > "$_kv_kwinrc"
+  fi
+  chown "$_kv_uid:$_kv_gid" "$_kv_home/.config" "$_kv_kwinrc" 2>/dev/null || true
+
+  if [ -S "/run/user/$_kv_uid/bus" ]; then
+    _kv_qdbus=""
+    if command -v qdbus6 >/dev/null 2>&1; then _kv_qdbus="qdbus6"
+    elif command -v qdbus >/dev/null 2>&1; then _kv_qdbus="qdbus"
+    fi
+    if [ -n "$_kv_qdbus" ]; then
+      run_as_user_sh "$_kv_user" "$_kv_qdbus org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true" || true
+    fi
+  fi
+  ok "KDE Plasma 가상 키보드(Fcitx 5) 자동 설정 완료 ($_kv_desk_file)"
+}
+
+alpine_register_wm_ime() {
+  _wm_home="$1"
+  _wm_uid="$2"
+  _wm_gid="$3"
+  _wm_desk="\${4:-}"
+  _wm_ime="\${5:-fcitx5}"
+  _wm_proc="fcitx5"
+  _wm_cmd="fcitx5 -d"
+  _wm_label="Fcitx5"
+  if [ "$_wm_ime" = "ibus" ]; then
+    _wm_proc="ibus-daemon"
+    _wm_cmd="ibus-daemon -drxR"
+    _wm_label="IBus"
+  fi
+  _wm_guard="^[[:space:]]*(exec(-once)?[[:space:]]*(=[[:space:]]*)?(--no-startup-id[[:space:]]+)?|(/usr(/local)?/bin/)?)\${_wm_proc}([[:space:]]|$)"
+  _wm_sh="# Korean input method (\${_wm_proc})
+if command -v \${_wm_proc} >/dev/null 2>&1 && ! pgrep -x \${_wm_proc} >/dev/null 2>&1; then
+  \${_wm_cmd} &
+fi"
+
+  _ensure_wm_ime_sh() {
+    _ew_wm="$1" _ew_rel="$2" _ew_src="$3" _ew_line="$4" _ew_exec="\${5:-false}" _ew_before="\${6:-}" _ew_allow="\${7:-true}"
+    _ew_p="$_wm_home/$_ew_rel"
+    _ew_d=$(dirname "$_ew_p")
+    _ew_dl=$(printf '%s' "$_wm_desk" | tr '[:upper:]' '[:lower:]')
+    if [ -n "$_ew_wm" ]; then
+      case "$_ew_dl" in
+        *"$_ew_wm"*) ;;
+        *) [ -f "$_ew_p" ] || return 1 ;;
+      esac
+    fi
+    if [ "$_ew_allow" = "false" ] && [ ! -f "$_ew_p" ]; then
+      [ -n "$_ew_src" ] && [ -f "$_ew_src" ] || return 1
+    fi
+    mkdir -p "$_ew_d"
+    if [ ! -f "$_ew_p" ]; then
+      if [ -n "$_ew_src" ] && [ -f "$_ew_src" ]; then
+        cp "$_ew_src" "$_ew_p"
+      elif [ "$_ew_exec" = "true" ]; then
+        printf '#!/bin/sh\\n' > "$_ew_p"
+      else
+        touch "$_ew_p"
+      fi
+    fi
+    if ! grep -qE "$_wm_guard" "$_ew_p" 2>/dev/null; then
+      if [ -n "$_ew_before" ]; then
+        _WM_SNIPPET="$_ew_line" awk -v re="$_ew_before" '
+          !inserted && $0 ~ re { print ""; print ENVIRON["_WM_SNIPPET"]; print ""; inserted=1 }
+          { print }
+          END { if (!inserted) { print ""; print ENVIRON["_WM_SNIPPET"] } }
+        ' "$_ew_p" > "\${_ew_p}.tmp" && mv "\${_ew_p}.tmp" "$_ew_p"
+      else
+        printf '\\n%s\\n' "$_ew_line" >> "$_ew_p"
+      fi
+    fi
+    [ "$_ew_exec" = "true" ] && chmod +x "$_ew_p"
+    chown -R "$_wm_uid:$_wm_gid" "$_ew_d" 2>/dev/null || true
+    return 0
+  }
+
+  _ensure_wm_ime_sh "openbox" ".config/openbox/autostart" "/etc/xdg/openbox/autostart" "$_wm_sh" "false" && ok "Openbox autostart에 $_wm_label 자동시작 등록 완료" || true
+  _ensure_wm_ime_sh "bspwm" ".config/bspwm/bspwmrc" "/usr/share/doc/bspwm/examples/bspwmrc" "$_wm_sh" "true" && ok "bspwmrc에 $_wm_label 자동시작 등록 완료" || true
+  _ensure_wm_ime_sh "sway" ".config/sway/config" "/etc/sway/config" "# Korean input method (\${_wm_proc})
+exec \${_wm_cmd}" "false" && ok "Sway config에 $_wm_label 자동시작 등록 완료" || true
+  _ensure_wm_ime_sh "i3" ".config/i3/config" "/etc/i3/config" "# Korean input method (\${_wm_proc})
+exec --no-startup-id \${_wm_cmd}" "false" && ok "i3 config에 $_wm_label 자동시작 등록 완료" || true
+  _ensure_wm_ime_sh "hyprland" ".config/hypr/hyprland.conf" "" "# Korean input method (\${_wm_proc})
+exec-once = \${_wm_cmd}" "false" && ok "Hyprland config에 $_wm_label 자동시작 등록 완료" || true
+  _ew_has_ds=false
+  if [ -d "$_wm_home/.desktop-session" ] || [ -f /etc/desktop-session/startup ] || [ -x /usr/local/bin/desktop-session ]; then
+    _ew_has_ds=true
+    _ensure_wm_ime_sh "" ".desktop-session/startup" "/etc/desktop-session/startup" "$_wm_sh" "true" '^exit([ \\t]+[0-9]+)?[ \\t]*(#.*)?$' "true" && ok "desktop-session startup에 $_wm_label 자동시작 등록 완료" || true
+  fi
+  if [ "$_ew_has_ds" != "true" ] || [ -f "$_wm_home/.icewm/startup" ]; then
+    _ensure_wm_ime_sh "icewm" ".icewm/startup" "/etc/X11/icewm/startup" "$_wm_sh" "true" '^exit([ \\t]+[0-9]+)?[ \\t]*(#.*)?$' "true" && ok "IceWM startup에 $_wm_label 자동시작 등록 완료" || true
+  fi
+  if [ "$_ew_has_ds" != "true" ] || [ -f "$_wm_home/.fluxbox/startup" ]; then
+    _ensure_wm_ime_sh "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$_wm_sh" "true" '^[ \\t]*exec[ \\t]+.*fluxbox([ \\t]|$)' "false" && ok "Fluxbox startup에 $_wm_label 자동시작 등록 완료" || true
+  fi
+}
+
+confirm_alpine_changes() {
+  _ca_title="$1"
+  _ca_os="$2"
+  _ca_user="$3"
+  _ca_uid="$4"
+  _ca_home="$5"
+  _ca_desktop="$6"
+  _ca_session="$7"
+  _ca_ime="$8"
+
+  while true; do
+    _ca_ow=$(fcitx5_overwrite_note "$_ca_home")
+    _ca_ime_label=""
+    _ca_pkg=""
+    _ca_cfg=""
+    _ca_warn=""
+    if [ "$SELECTED_IME" = "ibus" ]; then
+      LOG_FILE="/var/log/install-ibus-${params.scriptId}.log"
+      _ca_ime_label="ibus-hangul (사용자 선택 · fcitx5 변경 가능)"
+      _ca_pkg="   - apk update && apk add: ibus, ibus-hangul, font-noto-cjk\\n     (+ 사용 가능한 ibus-gtk3/gtk4/qt)"
+      _ca_cfg="   - ibus write-cache 및 GNOME/ibus 입력 소스('hangul')/preload-engines 등록(gsettings)\\n   - /etc/environment, $_ca_home/.config/environment.d/ibus.conf, $_ca_home/.profile, $_ca_home/.xprofile\\n   - 비-GNOME 데스크톱 시 $_ca_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;) 및 Sway/WM 설정\\n   - 첫 로그인 1회 안내 등록"
+      _ca_warn=$(append_conflict_ime_warn "ibus" "$_ca_ime" "" "$_ca_desktop")
+      _ca_kde=$(alpine_is_kde "$_ca_home" "$_ca_desktop")
+      if [ "$_ca_kde" = "true" ] && [ "$_ca_session" = "wayland" ]; then
+        _ca_kw=" ⚠️  참고: KDE Plasma Wayland 환경에서는 IBus보다 Fcitx 5가 더 안정적으로 권장됩니다."
+        _ca_warn="\${_ca_warn:+\${_ca_warn}\\n}\${_ca_kw}"
+      fi
+    else
+      LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
+      _ca_ime_label="fcitx5-hangul (권장 · ibus 변경 가능)"
+      _ca_pkg="   - apk update && apk add: fcitx5, fcitx5-hangul, fcitx5-configtool, font-noto-cjk\\n     (+ 사용 가능한 fcitx5-gtk/gtk3/gtk4, fcitx5-qt/qt5/qt6)"
+      _ca_cfg="   - /etc/environment, $_ca_home/.config/environment.d/fcitx5.conf, $_ca_home/.profile, $_ca_home/.xprofile\\n   - $_ca_home/.config/fcitx5/{profile,config}$_ca_ow\\n   - $_ca_home/.config/autostart/fcitx5.desktop, Sway/WM 및 KDE 가상 키보드(해당 시), 첫 로그인 1회 안내 등록"
+      if [ -f "$_ca_home/.config/fcitx5/profile" ] || [ -f "$_ca_home/.config/fcitx5/config" ]; then
+        _ca_warn=" ⚠️  참고: 기존 Fcitx5 설정 파일($_ca_home/.config/fcitx5/profile, config)이 덮어써집니다."
+      fi
+      _ca_warn=$(append_conflict_ime_warn "fcitx5" "$_ca_ime" "$_ca_warn" "$_ca_desktop")
+    fi
+
+    echo
+    echo "============================================================"
+    echo " 🔍 설치 전 시스템 조사 및 변경 예정 내역"
+    echo "============================================================"
+    echo " • 대상 스크립트  : $_ca_title (v$SCRIPT_VERSION)"
+    echo " • 감지된 OS      : $_ca_os"
+    echo " • 대상 사용자    : $_ca_user (UID=$_ca_uid, HOME=$_ca_home)"
+    echo " • 데스크톱/세션  : $_ca_desktop / $_ca_session"
+    echo " • 기존 입력기    : $_ca_ime"
+    echo " • 설치할 입력기  : $_ca_ime_label"
+    echo "------------------------------------------------------------"
+    echo " 📦 패키지 변경 예정:"
+    printf "%b\\n" "$_ca_pkg"
+    echo " ⚙️  설정·파일 변경 예정:"
+    printf "%b\\n" "$_ca_cfg"
+    echo " • 설치 로그 파일 : $LOG_FILE"
+    if [ -n "$_ca_warn" ]; then
+      echo "------------------------------------------------------------"
+      printf "%b\\n" "$_ca_warn"
+    fi
+    echo "============================================================"
+    echo " ⚠️  경고: 계속 진행하면 위 패키지와 시스템/사용자 설정이 실제로 변경됩니다."
+
+    if [ "$AUTO_YES" = "true" ]; then
+      echo " ℹ️  --yes (-y) 옵션이 지정되어 확인 절차를 건너뛰고 진행합니다."
+      echo
+      return 0
+    fi
+
+    _CONFIRM_TTY_MODE=""
+    if ! resolve_confirm_tty; then
+      echo " ❌ 대화형 터미널(/dev/tty)이 없어 사용자 확인을 받을 수 없습니다." >&2
+      echo "    대화형 터미널에서 실행하거나, 파이프 실행 시 '| doas sh -s -- --yes' (root 셸: '| sh -s -- --yes') 옵션을 전달하세요." >&2
+      exit 1
+    fi
+
+    _ca_prompt=" 이대로 설치를 진행하시겠습니까? [y/N/ibus] (현재: fcitx5): "
+    [ "$SELECTED_IME" = "ibus" ] && _ca_prompt=" 이대로 설치를 진행하시겠습니까? [y/N/fcitx5] (현재: ibus): "
+    _ca_reply=""
+    case "$_CONFIRM_TTY_MODE" in
+      devtty)
+        if [ -t 1 ]; then
+          printf "%s" "$_ca_prompt"
+        elif ( : >/dev/tty ) 2>/dev/null; then
+          printf "%s" "$_ca_prompt" >/dev/tty
+        else
+          printf "%s" "$_ca_prompt" >&2
+        fi
+        IFS= read -r _ca_reply </dev/tty || _ca_reply=""
+        ;;
+      fd0)
+        printf "%s" "$_ca_prompt"
+        IFS= read -r _ca_reply || _ca_reply=""
+        ;;
+      fd1)
+        printf "%s" "$_ca_prompt"
+        IFS= read -r _ca_reply <&1 || _ca_reply=""
+        ;;
+      fd2)
+        printf "%s" "$_ca_prompt" >&2
+        IFS= read -r _ca_reply <&2 || _ca_reply=""
+        ;;
+      path:*)
+        _ca_tpath="\${_CONFIRM_TTY_MODE#path:}"
+        if [ -t 1 ]; then
+          printf "%s" "$_ca_prompt"
+        elif [ -t 2 ]; then
+          printf "%s" "$_ca_prompt" >&2
+        else
+          printf "%s" "$_ca_prompt" >"$_ca_tpath"
+        fi
+        IFS= read -r _ca_reply <"$_ca_tpath" || _ca_reply=""
+        ;;
+    esac
+
+    case "$_ca_reply" in
+      y|Y|yes|YES)
+        echo
+        return 0
+        ;;
+      ibus|IBUS)
+        if [ "$SELECTED_IME" != "ibus" ]; then
+          SELECTED_IME="ibus"
+          echo " 🔄 입력기를 ibus-hangul로 전환했습니다. 변경 예정 내역을 다시 확인하세요."
+          continue
+        fi
+        ;;
+      fcitx5|FCITX5)
+        if [ "$SELECTED_IME" != "fcitx5" ]; then
+          SELECTED_IME="fcitx5"
+          echo " 🔄 입력기를 fcitx5-hangul로 전환했습니다. 변경 예정 내역을 다시 확인하세요."
+          continue
+        fi
+        ;;
+      *)
+        echo " 🛑 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다."
+        exit 0
+        ;;
+    esac
+  done
 }
 
 main() {
   require_root
 
   USER=$(detect_user)
-  TARGET_HOME=$(awk -F: -v u="$USER" '$1==u {print $6}' /etc/passwd)
+  TARGET_HOME=$(awk -F: -v u="$USER" '$1==u {print $6}' /etc/passwd 2>/dev/null || echo "")
+  [ -z "$TARGET_HOME" ] && command -v getent >/dev/null 2>&1 && TARGET_HOME=$(getent passwd "$USER" 2>/dev/null | cut -d: -f6 || echo "")
+  [ -n "$TARGET_HOME" ] || err "사용자 홈 디렉터리를 찾지 못했습니다: $USER"
   TARGET_UID=$(id -u "$USER")
   TARGET_GID=$(id -g "$USER")
   OS_NAME=$(detect_os_pretty)
   DESKTOP=$(detect_desktop "$USER")
   SESSION_TYPE=$(detect_session_type "$USER" "$TARGET_UID")
   EXISTING_IME=$(detect_existing_ime "$TARGET_UID" "$DESKTOP")
-  _ow_note=$(fcitx5_overwrite_note "$TARGET_HOME")
 
-  _pkg_summary="   - apk update && apk add: fcitx5, fcitx5-hangul, fcitx5-gtk,\\n     fcitx5-qt, fcitx5-configtool, font-noto-cjk"
-  _cfg_summary="   - /etc/environment, $TARGET_HOME/.profile\\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록"
-  _extra_warn=""
-  if [ -f "$TARGET_HOME/.config/fcitx5/profile" ] || [ -f "$TARGET_HOME/.config/fcitx5/config" ]; then
-    _extra_warn=" ⚠️  참고: 기존 Fcitx5 설정 파일($TARGET_HOME/.config/fcitx5/profile, config)이 덮어써집니다."
-  fi
-  _extra_warn=$(append_conflict_ime_warn "fcitx5" "$EXISTING_IME" "$_extra_warn" "$DESKTOP")
-
-  confirm_before_changes \
+  confirm_alpine_changes \
     "${params.distroName} ${params.editionLabel}" \
     "$OS_NAME" "$USER" "$TARGET_UID" "$TARGET_HOME" \
-    "$DESKTOP" "$SESSION_TYPE" "$EXISTING_IME" \
-    "$_pkg_summary" "$_cfg_summary" "$_extra_warn"
+    "$DESKTOP" "$SESSION_TYPE" "$EXISTING_IME"
 
   mkdir -p "$(dirname "$LOG_FILE")"
   LOG_ENABLED=true
-  log "=== ${params.distroName} ${params.editionLabel} 한글 입력기 설치 (v$SCRIPT_VERSION) ==="
+  log "=== ${params.distroName} ${params.editionLabel} 한글 입력기 설치 (v$SCRIPT_VERSION, IME=$SELECTED_IME) ==="
   info "감지된 OS: $OS_NAME"
   info "사용자: $USER (UID=$TARGET_UID, HOME=$TARGET_HOME)"
   info "데스크톱/세션: $DESKTOP / $SESSION_TYPE | 기존 입력기: $EXISTING_IME"
 
-  # 1. apk 패키지 설치 (Alpine / Chimera 공용)
-  log "[1/4] fcitx5 패키지 설치 (apk)..."
-  apk update
-  apk add fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-noto-cjk
-  ok "패키지 설치 완료"
-  disable_conflicting_imes "fcitx5" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
+  _kde_will=$(alpine_is_kde "$TARGET_HOME" "$DESKTOP")
+  _kde6_wl=$(alpine_is_kde6_wayland "$_kde_will" "$SESSION_TYPE")
 
-  # 2. 환경변수 설정
-  log "[2/4] 환경변수 설정..."
-  grep -q "GTK_IM_MODULE=fcitx" /etc/environment 2>/dev/null || cat >> /etc/environment <<'EOF'
+  if [ "$SELECTED_IME" = "ibus" ]; then
+    # 1. apk 패키지 설치 (ibus)
+    log "[1/3] ibus-hangul 및 한글 폰트 패키지 설치 (apk)..."
+    alpine_install_apk_pkgs "ibus"
+    ok "패키지 설치 완료"
+    disable_conflicting_imes "ibus" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
 
-# fcitx5 환경변수
-GTK_IM_MODULE=fcitx
-QT_IM_MODULE=fcitx
-XMODIFIERS=@im=fcitx
+    # 2. 입력 소스 및 엔진 등록
+    log "[2/3] 입력 소스 및 ibus 엔진 캐시 등록 (Hangul)..."
+    ibus write-cache --system 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.gnome.desktop.input-sources sources "[('ibus', 'hangul')]" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.general preload-engines "['hangul']" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.general engines-order "['hangul']" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.general.hotkey triggers "['<Super>space']" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.engine.hangul switch-keys "Hangul,Control+space" 2>/dev/null || true
+    run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' 2>/dev/null || true
+    run_as_user_sh "$USER" "ibus write-cache 2>/dev/null || true" || true
+
+    # 3. 환경변수 및 자동시작 설정
+    log "[3/3] ibus 환경변수 및 자동시작 설정..."
+    _ib_env="$TARGET_HOME/.config/environment.d/ibus.conf"
+    mkdir -p "$TARGET_HOME/.config/environment.d"
+    printf 'GTK_IM_MODULE=ibus\\nQT_IM_MODULE=ibus\\nXMODIFIERS=@im=ibus\\n' > "$_ib_env"
+    chown -R "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.config/environment.d" 2>/dev/null || true
+    alpine_append_env_lines "/etc/environment" "$TARGET_UID" "$TARGET_GID" "ibus" "full"
+    alpine_append_env_lines "$TARGET_HOME/.profile" "$TARGET_UID" "$TARGET_GID" "ibus" "full"
+    alpine_append_env_lines "$TARGET_HOME/.xprofile" "$TARGET_UID" "$TARGET_GID" "ibus" "full"
+
+    case "$DESKTOP" in
+      *[Gg][Nn][Oo][Mm][Ee]*) ;;
+      *)
+        ADIR="$TARGET_HOME/.config/autostart"
+        mkdir -p "$ADIR"
+        cat > "$ADIR/ibus-daemon.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=IBus Daemon
+Exec=ibus-daemon -drxR
+NotShowIn=GNOME;
+X-GNOME-Autostart-enabled=true
+Hidden=false
+NoDisplay=false
 EOF
-  PROFILE_FILE="$TARGET_HOME/.profile"
-  grep -q "GTK_IM_MODULE=fcitx" "$PROFILE_FILE" 2>/dev/null || cat >> "$PROFILE_FILE" <<'EOF'
+        chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
+        ok "비-GNOME 데스크톱용 ibus-daemon 자동시작 등록 (NotShowIn=GNOME;)"
+        alpine_register_wm_ime "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP" "ibus"
+        ;;
+    esac
+    if proc_running "$TARGET_UID" "ibus-daemon"; then
+      run_as_user_sh "$USER" "ibus restart 2>/dev/null || true; sleep 1; ibus engine hangul 2>/dev/null || true" || true
+    else
+      case "$DESKTOP" in
+        *[Gg][Nn][Oo][Mm][Ee]*) ;;
+        *)
+          if [ -S "/run/user/$TARGET_UID/bus" ] && { [ -n "\${DISPLAY:-}" ] || [ -n "\${WAYLAND_DISPLAY:-}" ]; }; then
+            run_as_user_sh "$USER" "\${DISPLAY:+export DISPLAY='$DISPLAY'; }\${WAYLAND_DISPLAY:+export WAYLAND_DISPLAY='$WAYLAND_DISPLAY'; }ibus-daemon -drxR >/dev/null 2>&1 || true; sleep 1; ibus engine hangul >/dev/null 2>&1 || true" || true
+          fi
+          ;;
+      esac
+    fi
+    ok "ibus 환경변수 및 자동시작 설정 완료"
+  else
+    # 1. apk 패키지 설치 (fcitx5)
+    log "[1/4] fcitx5 패키지 설치 (apk)..."
+    alpine_install_apk_pkgs "fcitx5"
+    ok "패키지 설치 완료"
+    disable_conflicting_imes "fcitx5" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
+    alpine_clear_shortcut_conflicts "$USER" "$TARGET_UID" "$TARGET_HOME" "$DESKTOP"
 
-# fcitx5 환경변수
-export GTK_IM_MODULE=fcitx
-export QT_IM_MODULE=fcitx
-export XMODIFIERS=@im=fcitx
-EOF
-  chown "$TARGET_UID:$TARGET_GID" "$PROFILE_FILE"
-  ok "환경변수 설정 완료"
+    # 2. 환경변수 설정
+    log "[2/4] 환경변수 설정..."
+    _fc_env="$TARGET_HOME/.config/environment.d/fcitx5.conf"
+    mkdir -p "$TARGET_HOME/.config/environment.d"
+    if [ "$_kde6_wl" = "true" ]; then
+      printf '# KDE Plasma 6 Wayland: use KWin Virtual Keyboard (text-input-v3)\\nQT_IM_MODULES="wayland;fcitx"\\nXMODIFIERS=@im=fcitx\\n' > "$_fc_env"
+      if [ -f /etc/environment ] && [ -w /etc/environment ]; then
+        if grep -qE '^[[:space:]]*((GTK|QT)_IM_MODULE=['\\''"]?fcitx['\\''"]?|INPUT_METHOD=['\\''"]?fcitx5?['\\''"]?)[[:space:]]*(#.*)?$' /etc/environment 2>/dev/null; then
+          grep -Ev '^[[:space:]]*((GTK|QT)_IM_MODULE=['\\''"]?fcitx['\\''"]?|INPUT_METHOD=['\\''"]?fcitx5?['\\''"]?)[[:space:]]*(#.*)?$' /etc/environment > /etc/environment.tmp || true
+          cat /etc/environment.tmp > /etc/environment
+          rm -f /etc/environment.tmp
+        fi
+      fi
+      alpine_append_env_lines "/etc/environment" "$TARGET_UID" "$TARGET_GID" "fcitx" "xmodifiers"
+      alpine_append_env_lines "$TARGET_HOME/.profile" "$TARGET_UID" "$TARGET_GID" "fcitx" "xmodifiers"
+      alpine_append_env_lines "$TARGET_HOME/.xprofile" "$TARGET_UID" "$TARGET_GID" "fcitx" "full"
+    else
+      printf 'GTK_IM_MODULE=fcitx\\nQT_IM_MODULE=fcitx\\nXMODIFIERS=@im=fcitx\\n' > "$_fc_env"
+      alpine_append_env_lines "/etc/environment" "$TARGET_UID" "$TARGET_GID" "fcitx" "full"
+      alpine_append_env_lines "$TARGET_HOME/.profile" "$TARGET_UID" "$TARGET_GID" "fcitx" "full"
+      alpine_append_env_lines "$TARGET_HOME/.xprofile" "$TARGET_UID" "$TARGET_GID" "fcitx" "full"
+    fi
+    chown -R "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.config/environment.d" 2>/dev/null || true
+    ok "환경변수 설정 완료"
 
-  # 3. Fcitx5 설정
-  log "[3/4] Fcitx5 프로필·핫키 구성..."
-  # 실행 중인 fcitx5가 종료 시 기존 프로필로 덮어쓰는 현상 방지
-  _fcitx5_uid=$(id -u "$USER" 2>/dev/null || echo "")
-  if [ -n "$_fcitx5_uid" ] && command -v pkill >/dev/null 2>&1; then
-    pkill -u "$_fcitx5_uid" -x fcitx5 2>/dev/null || true
-  elif command -v killall >/dev/null 2>&1; then
-    killall fcitx5 2>/dev/null || true
-  fi
-  sleep 1
-  FCITX5_DIR="$TARGET_HOME/.config/fcitx5"
-  mkdir -p "$FCITX5_DIR"
-  cat > "$FCITX5_DIR/profile" <<'EOF'
+    # 3. Fcitx5 설정
+    log "[3/4] Fcitx5 프로필·핫키 구성..."
+    # 실행 중인 fcitx5가 종료 시 기존 프로필로 덮어쓰는 현상 방지
+    proc_kill "$TARGET_UID" "fcitx5"
+    sleep 1
+    FCITX5_DIR="$TARGET_HOME/.config/fcitx5"
+    mkdir -p "$FCITX5_DIR"
+    cat > "$FCITX5_DIR/profile" <<'EOF'
 [Groups/0]
 Name=Default
 Default Layout=us
@@ -6225,7 +6760,7 @@ Layout=
 [GroupOrder]
 0=Default
 EOF
-  cat > "$FCITX5_DIR/config" <<'EOF'
+    cat > "$FCITX5_DIR/config" <<'EOF'
 [Hotkey]
 EnumerateWithTriggerKeys=True
 SkipFirst=False
@@ -6233,13 +6768,14 @@ SkipFirst=False
 0=Hangul
 1=Control+space
 EOF
-  chown -R "$TARGET_UID:$TARGET_GID" "$FCITX5_DIR"
+    chown -R "$TARGET_UID:$TARGET_GID" "$FCITX5_DIR"
 
-  # 4. 자동시작
-  log "[4/4] 자동시작 등록..."
-  ADIR="$TARGET_HOME/.config/autostart"
-  mkdir -p "$ADIR"
-  cat > "$ADIR/fcitx5.desktop" <<'EOF'
+    # 4. 자동시작 및 DE/WM 연동
+    log "[4/4] 자동시작 및 데스크톱 연동 등록..."
+    if [ "$_kde6_wl" != "true" ]; then
+      ADIR="$TARGET_HOME/.config/autostart"
+      mkdir -p "$ADIR"
+      cat > "$ADIR/fcitx5.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Fcitx 5
@@ -6248,20 +6784,110 @@ X-GNOME-Autostart-enabled=true
 Hidden=false
 NoDisplay=false
 EOF
-  chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
-  ok "자동시작 등록 완료"
+      chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
+      ok "자동시작 등록 완료"
+    fi
+    alpine_configure_kde_vk "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$USER" "$DESKTOP"
+    alpine_register_wm_ime "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP" "fcitx5"
+    if [ -S "/run/user/$TARGET_UID/bus" ] && { [ -n "\${DISPLAY:-}" ] || [ -n "\${WAYLAND_DISPLAY:-}" ]; } && \
+       command -v fcitx5 >/dev/null 2>&1 && ! proc_running "$TARGET_UID" "fcitx5"; then
+      run_as_user_sh "$USER" "\${DISPLAY:+export DISPLAY='$DISPLAY'; }\${WAYLAND_DISPLAY:+export WAYLAND_DISPLAY='$WAYLAND_DISPLAY'; }fcitx5 -d >/dev/null 2>&1 || true" || true
+    fi
+  fi
 
-${POST_LOGIN_GUIDE_SNIPPET(params.distroName, params.editionKey.includes("kde"))}
+  # 재부팅/재로그인 후 1회성 안내 팝업 자동시작 등록 (표시 후 자폭)
+  GUIDE_DIR="$TARGET_HOME/.local/bin"
+  GUIDE_BIN="$GUIDE_DIR/hangul-first-login-guide.sh"
+  GUIDE_DESK="$TARGET_HOME/.config/autostart/hangul-first-login-guide.desktop"
+  mkdir -p "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
+
+  {
+    printf '#!/bin/sh\\n'
+    printf 'LOG_PATH="%s"\\n' "$LOG_FILE"
+    if [ "$SELECTED_IME" = "ibus" ]; then
+      cat <<'GUIDE_IBUS_EOF'
+sleep 2
+TITLE="리눅스 한글 입력기 안내"
+MSG="🎉 ${params.distroName} 한글 입력기(ibus-hangul) 설정이 완료되었습니다!
+
+⌨️  전환: Ctrl+Space 또는 한/영 키
+⚙️  설정: ibus-setup (GNOME: 설정 → 키보드 → 입력 소스)
+📝 로그: $LOG_PATH
+🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증) 참고
+
+(💡 이 안내창은 재부팅 후 1회만 표시되며 자동으로 삭제됩니다.)"
+GUIDE_IBUS_EOF
+    else
+      _al_kde_tip=""
+      [ "$_kde_will" = "true" ] && _al_kde_tip="🖥️  KDE Plasma 가상 키보드(Fcitx 5) 자동 설정됨 (미적용 시: 시스템 설정 → 입력 장치 → 가상 키보드 확인)"
+      printf 'KDE_TIP="%s"\\n' "$_al_kde_tip"
+      cat <<'GUIDE_FCITX_EOF'
+sleep 2
+TITLE="리눅스 한글 입력기 안내"
+MSG="🎉 ${params.distroName} 한글 입력기(fcitx5-hangul) 설정이 완료되었습니다!
+"
+if [ -n "$KDE_TIP" ]; then
+  MSG="$MSG
+$KDE_TIP
+"
+fi
+MSG="$MSG
+⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
+💡 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R) 등록 가능
+⚙️  설정: fcitx5-configtool | 진단: fcitx5-diagnose
+📝 로그: $LOG_PATH
+🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증) 참고
+
+(💡 이 안내창은 재부팅 후 1회만 표시되며 자동으로 삭제됩니다.)"
+GUIDE_FCITX_EOF
+    fi
+    cat <<'GUIDE_TAIL_EOF'
+
+if command -v kdialog >/dev/null 2>&1; then
+  kdialog --title "$TITLE" --msgbox "$MSG" 2>/dev/null
+elif command -v zenity >/dev/null 2>&1; then
+  zenity --info --title="$TITLE" --text="$MSG" --width=480 2>/dev/null
+elif command -v notify-send >/dev/null 2>&1; then
+  notify-send -u critical -t 20000 "$TITLE" "$MSG" 2>/dev/null
+fi
+rm -f "$HOME/.config/autostart/hangul-first-login-guide.desktop"
+rm -f "$0"
+GUIDE_TAIL_EOF
+  } > "$GUIDE_BIN"
+  chmod +x "$GUIDE_BIN"
+
+  cat > "$GUIDE_DESK" <<GUIDE_DSK_EOF
+[Desktop Entry]
+Type=Application
+Name=Hangul First Login Guide
+Exec=$GUIDE_BIN
+Hidden=false
+NoDisplay=false
+X-GNOME-Autostart-enabled=true
+GUIDE_DSK_EOF
+  chown -R "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
+${OPENBOX_GUIDE_AUTOSTART_SNIPPET}
+
   echo
   echo "============================================================"
-  echo " 🎉 Alpine Linux 설치 완료! 재로그인 필요"
-  echo " 전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space"
-  echo " 설정: fcitx5-configtool"
+  if [ "$SELECTED_IME" = "ibus" ]; then
+    echo " 🎉 Alpine Linux (ibus-hangul) 설치 완료! 재로그인 필요"
+    echo " 전환: Ctrl+Space 또는 한/영 키 | 설정: ibus-setup"
+  else
+    echo " 🎉 Alpine Linux (fcitx5-hangul) 설치 완료! 재로그인 필요"
+    if [ "$_kde_will" = "true" ]; then
+      echo " 🖥️  KDE Plasma 가상 키보드(Fcitx 5) 자동 설정됨"
+    fi
+    echo " 전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space"
+    echo " 설정: fcitx5-configtool | 진단: fcitx5-diagnose"
+  fi
+  echo " 📝 로그: $LOG_FILE"
   echo " 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
   echo "============================================================"
 }
 main "$@"
-`,
+`;
+  },
 
   // ─── Solus ───
   "solus": (params) => `#!/usr/bin/env bash
@@ -6270,7 +6896,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6435,7 +7061,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6602,7 +7228,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6787,7 +7413,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6955,7 +7581,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7120,7 +7746,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7286,7 +7912,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }

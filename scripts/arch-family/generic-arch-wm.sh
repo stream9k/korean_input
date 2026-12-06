@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-generic-arch-wm.log"
 
 LOG_ENABLED=false
@@ -1377,8 +1377,10 @@ exec-once = fcitx5 -d" "false"
   local GUIDE_DESK="$TARGET_HOME/.config/autostart/hangul-first-login-guide.desktop"
   mkdir -p "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
 
-  cat > "$GUIDE_BIN" <<'GUIDE_EOF'
-#!/usr/bin/env bash
+  {
+    printf '#!/bin/sh\n'
+    printf 'LOG_PATH="%s"\n' "$LOG_FILE"
+    cat <<'GUIDE_EOF'
 sleep 2
 TITLE="리눅스 한글 입력기 안내"
 MSG="🎉 기타 Arch Linux 파생 (Generic Arch) 한글 입력기 설정이 완료되었습니다!
@@ -1386,7 +1388,7 @@ MSG="🎉 기타 Arch Linux 파생 (Generic Arch) 한글 입력기 설정이 완
 ⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
 💡 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R) 등록 가능
 ⚙️  설정: fcitx5-configtool | 진단: fcitx5-diagnose
-📝 로그: $LOG_FILE
+📝 로그: $LOG_PATH
 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증) 참고
 
 (💡 이 안내창은 재부팅 후 1회만 표시되며 자동으로 삭제됩니다.)"
@@ -1401,6 +1403,7 @@ fi
 rm -f "$HOME/.config/autostart/hangul-first-login-guide.desktop"
 rm -f "$0"
 GUIDE_EOF
+  } > "$GUIDE_BIN"
   chmod +x "$GUIDE_BIN"
 
   cat > "$GUIDE_DESK" <<GUIDE_DSK_EOF

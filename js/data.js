@@ -369,9 +369,9 @@ const DISTRO_DATA = {
     name: "Alpine Linux / Chimera / Nura",
     base: "Independent (apk 기반)",
     pkgMgr: "apk",
-    imConfig: "/etc/environment + ~/.profile",
+    imConfig: "/etc/environment + ~/.profile + ~/.xprofile",
     editions: {
-      desktop: { label: "Alpine Desktop (Xfce / GNOME / KDE)", status: "experimental", script: "alpine-desktop" },
+      desktop: { label: "Alpine Desktop (Xfce / GNOME / KDE / MATE / Sway / LXQt)", status: "experimental", script: "alpine-desktop" },
       chimera: { label: "Chimera Linux (FreeBSD userland + apk)", status: "experimental", script: "chimera-linux" },
       nura: { label: "Nura Linux (Alpine 기반)", status: "experimental", script: "nura-linux" }
     },
@@ -584,13 +584,14 @@ const DISTRO_DATA = {
   ibus: {
     name: "ibus-hangul (GNOME 친화 대안 입력기)",
     base: "GNOME 네이티브 통합 / 대안 입력기",
-    pkgMgr: "apt / dnf / pacman / zypper",
+    pkgMgr: "apt / dnf / pacman / zypper / apk",
     imConfig: "im-config (Debian) / gsettings + environment.d",
     editions: {
       debian: { label: "Debian / Ubuntu / Mint (apt)", status: "verified", script: "ibus-debian" },
       fedora: { label: "Fedora / RHEL / Rocky / Alma (dnf)", status: "verified", script: "ibus-fedora" },
       arch: { label: "Arch / Manjaro / Endeavour (pacman)", status: "beta", script: "ibus-arch" },
-      opensuse: { label: "openSUSE (zypper)", status: "beta", script: "ibus-opensuse" }
+      opensuse: { label: "openSUSE (zypper)", status: "beta", script: "ibus-opensuse" },
+      alpine: { label: "Alpine Linux / Chimera (apk · sh)", status: "experimental", script: "ibus-alpine" }
     },
     defaultEdition: "debian"
   },
@@ -824,7 +825,8 @@ function getScriptId(distroKey, editionKey) {
       debian: "ibus-debian",
       fedora: "ibus-fedora",
       arch: "ibus-arch",
-      opensuse: "ibus-opensuse"
+      opensuse: "ibus-opensuse",
+      alpine: "ibus-alpine"
     },
     kime: {
       debian: "kime-debian",

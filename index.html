@@ -248,7 +248,8 @@ html.js-scroll-fallback:not(.is-scrolled) .floating-actions { visibility: hidden
     </div>
     <p id="step0Hint" style="color:var(--muted); font-size:0.82rem; margin-top:0.75rem;">
       💡 파일로 직접 받으신 경우 권한 변경(<code>chmod +x</code>) 없이 <code>sudo bash ~/Downloads/install.sh</code> 로 바로 실행할 수 있습니다.<br>
-      💡 IBus를 선호하시는 경우 실행 확인 단계에서 <code>ibus</code>를 입력하거나 <code>--ibus</code> 옵션(<code>... | sudo bash -s -- --ibus</code>)을 전달하세요.
+      💡 IBus를 선호하시는 경우 실행 확인 단계에서 <code>ibus</code>를 입력하거나 <code>--ibus</code> 옵션(<code>... | sudo bash -s -- --ibus</code>)을 전달하세요.<br>
+      💡 <strong>Alpine Linux</strong>처럼 <code>curl</code>·<code>sudo</code>·<code>bash</code>가 기본 설치되지 않은 경량 배포판은 아래 1단계에서 <strong>Alpine Linux</strong>를 선택해 <code>wget ... | doas sh</code> 명령을 사용하세요.
     </p>
   </div>
 
@@ -522,9 +523,9 @@ fcitx5 -r</code></pre>
 
 <div class="toast" id="toast"></div>
 
-<script src="js/data.js?v=1.7.6"></script>
-<script src="js/templates.js?v=1.7.6"></script>
-<script src="js/app.js?v=1.7.6"></script>
+<script src="js/data.js?v=1.7.7"></script>
+<script src="js/templates.js?v=1.7.7"></script>
+<script src="js/app.js?v=1.7.7"></script>
 <!-- Prism.js for syntax highlighting (lightweight) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>

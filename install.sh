@@ -8,7 +8,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.6"
+SCRIPT_VERSION="1.7.7"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
@@ -77,15 +77,26 @@ require_root() {
 detect_user() {
   local u="${SUDO_USER:-}"
   [[ -n "$u" && "$u" != "root" ]] && { echo "$u"; return; }
+  u="${DOAS_USER:-}"
+  [[ -n "$u" && "$u" != "root" ]] && { echo "$u"; return; }
   u=$(logname 2>/dev/null || true)
   [[ -n "$u" && "$u" != "root" ]] && { echo "$u"; return; }
-  u=$(who | awk '{print $1}' | head -n1 || true)
+  u=$(who 2>/dev/null | awk '{print $1}' | head -n1 || true)
   [[ -n "$u" && "$u" != "root" ]] && { echo "$u"; return; }
+  if [[ "$PWD" == /home/* ]]; then
+    u=$(printf '%s' "$PWD" | awk -F/ 'NF>=3 && $2=="home" {print $3}')
+    if [[ -n "$u" && "$u" != "root" ]] && awk -F: -v u="$u" '$1==u && $3>=1000 && $3<65534 {found=1} END{exit !found}' /etc/passwd 2>/dev/null; then
+      echo "$u"
+      return
+    fi
+  fi
   if id -u deck >/dev/null 2>&1; then
     echo "deck"
     return
   fi
-  err "$(msg "대상 데스크톱 사용자를 자동으로 찾지 못했습니다. 'sudo -E SUDO_USER=<사용자명> bash $0'로 실행하세요." "Could not detect target desktop user. Run with 'sudo -E SUDO_USER=<username> bash $0'.")"
+  u=$(awk -F: '$3>=1000 && $3<65534 && $1!="nobody" && $7 !~ /(nologin|false)$/ {print $1; exit}' /etc/passwd 2>/dev/null || true)
+  [[ -n "$u" && "$u" != "root" ]] && { echo "$u"; return; }
+  err "$(msg "대상 데스크톱 사용자를 자동으로 찾지 못했습니다. 'sudo -E SUDO_USER=<사용자명> bash $0' (또는 root 셸에서 'SUDO_USER=<사용자명> bash $0')로 실행하세요." "Could not detect target desktop user. Run with 'sudo -E SUDO_USER=<username> bash $0' (or 'SUDO_USER=<username> bash $0' as root).")"
 }
 
 run_as_user_sh() {
@@ -133,23 +144,51 @@ run_user_gsettings() {
   fi
 }
 
+_proc_matches_uid() {
+  local _uid="$1" _proc="$2" _pdir _pid _puid _pname _pcmd
+  for _pdir in /proc/[0-9]*; do
+    [[ -r "$_pdir/status" ]] || continue
+    _puid=$(awk '/^Uid:/ {print $2; exit}' "$_pdir/status" 2>/dev/null || true)
+    [[ "$_puid" == "$_uid" ]] || continue
+    _pid="${_pdir#/proc/}"
+    if [[ ${#_proc} -gt 15 ]]; then
+      _pcmd=$(tr '\0' ' ' < "$_pdir/cmdline" 2>/dev/null || true)
+      if printf '%s\n' "$_pcmd" | grep -qE "(^|/)${_proc}([[:space:]]|$)"; then
+        echo "$_pid"
+      fi
+    else
+      _pname=$(awk '/^Name:/ {print $2; exit}' "$_pdir/status" 2>/dev/null || true)
+      [[ "$_pname" == "$_proc" ]] && echo "$_pid"
+    fi
+  done
+}
+
 proc_running() {
   local _uid="$1" _proc="$2"
-  command -v pgrep >/dev/null 2>&1 || return 1
-  if [[ ${#_proc} -gt 15 ]]; then
-    pgrep -u "$_uid" -f "(^|/)${_proc}([[:space:]]|$)" >/dev/null 2>&1
+  if command -v pgrep >/dev/null 2>&1 && pgrep -V >/dev/null 2>&1; then
+    if [[ ${#_proc} -gt 15 ]]; then
+      pgrep -u "$_uid" -f "(^|/)${_proc}([[:space:]]|$)" >/dev/null 2>&1
+    else
+      pgrep -u "$_uid" -x "$_proc" >/dev/null 2>&1
+    fi
   else
-    pgrep -u "$_uid" -x "$_proc" >/dev/null 2>&1
+    [[ -n "$(_proc_matches_uid "$_uid" "$_proc")" ]]
   fi
 }
 
 proc_kill() {
   local _uid="$1" _proc="$2" _sig="${3:-}"
-  command -v pkill >/dev/null 2>&1 || return 0
-  if [[ ${#_proc} -gt 15 ]]; then
-    pkill ${_sig:+"$_sig"} -u "$_uid" -f "(^|/)${_proc}([[:space:]]|$)" 2>/dev/null || true
+  if command -v pkill >/dev/null 2>&1 && pkill -V >/dev/null 2>&1; then
+    if [[ ${#_proc} -gt 15 ]]; then
+      pkill ${_sig:+"$_sig"} -u "$_uid" -f "(^|/)${_proc}([[:space:]]|$)" 2>/dev/null || true
+    else
+      pkill ${_sig:+"$_sig"} -u "$_uid" -x "$_proc" 2>/dev/null || true
+    fi
   else
-    pkill ${_sig:+"$_sig"} -u "$_uid" -x "$_proc" 2>/dev/null || true
+    local _pid
+    for _pid in $(_proc_matches_uid "$_uid" "$_proc"); do
+      kill ${_sig:+"$_sig"} "$_pid" 2>/dev/null || true
+    done
   fi
 }
 
@@ -175,9 +214,14 @@ detect_desktop() {
   fi
   d=$(run_as_user_sh "$user" 'printf "%s\n" "${XDG_CURRENT_DESKTOP:-}"' 2>/dev/null | head -n 1 || true)
   [[ -n "$d" ]] && { echo "$d"; return; }
-  if [[ -n "$uid" ]] && command -v pgrep >/dev/null 2>&1; then
+  if [[ -n "$uid" ]]; then
+    if proc_running "$uid" "plasmashell"; then echo "KDE"; return; fi
+    if proc_running "$uid" "gnome-shell"; then echo "GNOME"; return; fi
+    if proc_running "$uid" "xfce4-session"; then echo "XFCE"; return; fi
+    if proc_running "$uid" "mate-session"; then echo "MATE"; return; fi
+    if proc_running "$uid" "lxqt-session"; then echo "LXQt"; return; fi
     for wm in openbox bspwm i3 sway Hyprland icewm fluxbox jwm; do
-      if pgrep -u "$uid" -x "$wm" >/dev/null 2>&1; then
+      if proc_running "$uid" "$wm"; then
         echo "$wm"; return
       fi
     done
@@ -210,7 +254,11 @@ detect_session_type() {
     echo "wayland"
     return
   fi
-  if [[ -n "${DISPLAY:-}" ]]; then
+  if [[ -n "$uid" ]] && { proc_running "$uid" "kwin_wayland" || proc_running "$uid" "sway" || proc_running "$uid" "Hyprland"; }; then
+    echo "wayland"
+    return
+  fi
+  if [[ -n "${DISPLAY:-}" ]] || ls /tmp/.X11-unix/X* >/dev/null 2>&1; then
     echo "x11"
     return
   fi
@@ -226,7 +274,7 @@ detect_existing_ime() {
   local im status is_running
   for im in fcitx5 fcitx ibus-daemon kime; do
     is_running=false
-    if command -v pgrep >/dev/null 2>&1 && pgrep -u "$uid" -x "$im" >/dev/null 2>&1; then
+    if proc_running "$uid" "$im"; then
       is_running=true
     fi
     if command -v "$im" >/dev/null 2>&1 || [[ "$is_running" == "true" ]]; then
@@ -565,6 +613,14 @@ print_preflight_summary_and_confirm() {
             "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings)\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xprofile\n   - 비-GNOME 데스크톱 시 $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 등록" \
             "   - ibus write-cache, configure GNOME/ibus input sources (gsettings)\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xprofile\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
           ;;
+        alpine)
+          pkg_summary=$(msg \
+            "   - apk update && apk add: ibus, ibus-hangul, font-noto-cjk (+ 사용 가능한 ibus-gtk3/gtk4)" \
+            "   - apk update && apk add: ibus, ibus-hangul, font-noto-cjk (+ available ibus-gtk3/gtk4)")
+          cfg_summary=$(msg \
+            "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings)\n   - /etc/environment, $target_home/.config/environment.d/ibus.conf, $target_home/.profile, $target_home/.xprofile\n   - 비-GNOME 데스크톱 시 $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;) 및 Sway/WM 설정\n   - 첫 로그인 1회 안내 등록" \
+            "   - ibus write-cache, configure GNOME/ibus input sources (gsettings)\n   - /etc/environment, $target_home/.config/environment.d/ibus.conf, $target_home/.profile, $target_home/.xprofile\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;) & Sway/WM config\n   - One-shot first-login guide")
+          ;;
         solus)
           pkg_summary="   - eopkg install -y: ibus, ibus-hangul"
           cfg_summary=$(msg \
@@ -705,10 +761,12 @@ print_preflight_summary_and_confirm() {
             "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, $target_home/.xprofile\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop and one-shot first-login guide")
           ;;
         alpine)
-          pkg_summary="   - apk update && apk add: fcitx5, fcitx5-hangul, fcitx5-gtk, fcitx5-qt, fcitx5-configtool, font-noto-cjk"
+          pkg_summary=$(msg \
+            "   - apk update && apk add: fcitx5, fcitx5-hangul, fcitx5-configtool, font-noto-cjk\n     (+ 사용 가능한 fcitx5-gtk/gtk3/gtk4, fcitx5-qt/qt5/qt6)" \
+            "   - apk update && apk add: fcitx5, fcitx5-hangul, fcitx5-configtool, font-noto-cjk\n     (+ available fcitx5-gtk/gtk3/gtk4, fcitx5-qt/qt5/qt6)")
           cfg_summary=$(msg \
-            "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, $target_home/.profile\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록" \
-            "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, $target_home/.profile\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop and one-shot first-login guide")
+            "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, $target_home/.profile, $target_home/.xprofile\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop, Sway/WM 및 KDE 가상 키보드(해당 시), 첫 로그인 1회 안내 등록" \
+            "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, $target_home/.profile, $target_home/.xprofile\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop, Sway/WM & KDE Virtual Keyboard (if applicable), one-shot guide")
           ;;
         solus)
           pkg_summary="   - eopkg install -y: fcitx5, fcitx5-hangul, fcitx5-gtk, fcitx5-qt5, fcitx5-configtool"
@@ -1008,7 +1066,7 @@ detect_family() {
 
 family_supports_ibus() {
   case "$1" in
-    rhel-family|debian-family|arch-family|fedora|fedora-atomic|opensuse|opensuse-transactional|vanilla|steamos|void|solus|gentoo|nixos)
+    rhel-family|debian-family|arch-family|fedora|fedora-atomic|opensuse|opensuse-transactional|vanilla|steamos|void|alpine|solus|gentoo|nixos)
       return 0 ;;
     *)
       return 1 ;;
@@ -1441,7 +1499,7 @@ register_first_login_guide() {
   fi
 
   cat > "$guide_bin" <<EOF
-#!/usr/bin/env bash
+#!/bin/sh
 # One-shot first-login welcome notification (self-deleting)
 sleep 2
 
@@ -1782,7 +1840,7 @@ clear_desktop_shortcut_conflicts() {
     return
   fi
 
-  if [[ -S "/run/user/$uid/bus" ]]; then
+  if [[ -S "/run/user/$uid/bus" ]] && command -v sudo >/dev/null 2>&1; then
     local bus="unix:path=/run/user/$uid/bus"
     for c in "${cmds[@]}"; do
       sudo -u "$user" DBUS_SESSION_BUS_ADDRESS="$bus" gsettings set $c 2>/dev/null || true
@@ -2194,7 +2252,7 @@ configure_ibus_user_session() {
   local preload="['hangul']"
   local triggers="['<Super>space']"
   local hangul_switch_keys="Hangul,Control+space"
-  if [[ -S "/run/user/$target_uid/bus" ]]; then
+  if [[ -S "/run/user/$target_uid/bus" ]] && command -v sudo >/dev/null 2>&1; then
     local bus="unix:path=/run/user/$target_uid/bus"
     sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
       gsettings set org.gnome.desktop.input-sources sources "$sources" 2>/dev/null || true
@@ -2214,7 +2272,7 @@ configure_ibus_user_session() {
       sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
         systemctl --user disable fcitx5 2>/dev/null || true
     fi
-    if pgrep -u "$target_uid" -x ibus-daemon >/dev/null 2>&1; then
+    if proc_running "$target_uid" "ibus-daemon"; then
       sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
         ibus restart 2>/dev/null || true
       sleep 1
@@ -2230,6 +2288,11 @@ configure_ibus_user_session() {
     run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' 2>/dev/null || true
     run_as_user_sh "$target_user" "ibus write-cache" 2>/dev/null || true
     run_as_user_sh "$target_user" "systemctl --user disable fcitx5 2>/dev/null || true" || true
+    if proc_running "$target_uid" "ibus-daemon"; then
+      run_as_user_sh "$target_user" "ibus restart 2>/dev/null || true" || true
+      sleep 1
+      run_as_user_sh "$target_user" "ibus engine hangul 2>/dev/null || true" || true
+    fi
   fi
 
   log "$(msg "[3/3] ibus 프레임워크 및 환경변수 설정..." "[3/3] Configuring ibus framework and environment variables...")"
@@ -2327,6 +2390,24 @@ EOF
     arch-family|steamos|void|gentoo)
       append_profile_env "$target_home/.xprofile" "$target_uid" "$target_gid" "ibus"
       ;;
+    alpine)
+      if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
+        if ! grep -q "GTK_IM_MODULE=ibus" /etc/environment 2>/dev/null; then
+          if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
+            printf '\n' >> /etc/environment
+          fi
+          cat >> /etc/environment <<'EOF'
+
+# ibus environment variables
+GTK_IM_MODULE=ibus
+QT_IM_MODULE=ibus
+XMODIFIERS=@im=ibus
+EOF
+        fi
+      fi
+      append_profile_env "$target_home/.profile" "$target_uid" "$target_gid" "ibus"
+      append_profile_env "$target_home/.xprofile" "$target_uid" "$target_gid" "ibus"
+      ;;
     solus)
       if ! grep -q "GTK_IM_MODULE=ibus" /etc/environment 2>/dev/null; then
         cat >> /etc/environment <<'EOF'
@@ -2382,6 +2463,42 @@ EOF
     ok "$(msg "비-GNOME 데스크톱용 ibus-daemon 자동시작 등록 (NotShowIn=GNOME;)" "Registered ibus-daemon autostart for non-GNOME (NotShowIn=GNOME;)")"
     write_openbox_autostart_ime "$target_home" "$target_uid" "$target_gid" "$desktop" "ibus"
   fi
+}
+
+alpine_install_apk_pkgs() {
+  local ime_kind="$1"
+  apk update
+  local core_pkg="fcitx5"
+  [[ "$ime_kind" == "ibus" ]] && core_pkg="ibus"
+  if ! apk search -x "$core_pkg" 2>/dev/null | grep -q .; then
+    err "$(msg \
+      "Alpine 'community' 저장소에서 ${core_pkg} 패키지를 찾지 못했습니다. /etc/apk/repositories 에서 community 저장소 주석을 해제한 뒤 다시 실행하세요." \
+      "Could not find ${core_pkg} in Alpine repositories. Enable the 'community' repository in /etc/apk/repositories and retry.")"
+  fi
+  local -a pkgs=()
+  local cand
+  if [[ "$ime_kind" == "ibus" ]]; then
+    pkgs=(ibus ibus-hangul)
+    for cand in ibus-gtk3 ibus-gtk4 ibus-qt; do
+      if apk search -x "$cand" 2>/dev/null | grep -q .; then
+        pkgs+=("$cand")
+      fi
+    done
+  else
+    pkgs=(fcitx5 fcitx5-hangul fcitx5-configtool)
+    for cand in fcitx5-gtk fcitx5-gtk2 fcitx5-gtk3 fcitx5-gtk4 fcitx5-qt fcitx5-qt-qt5 fcitx5-qt-qt6; do
+      if apk search -x "$cand" 2>/dev/null | grep -q .; then
+        pkgs+=("$cand")
+      fi
+    done
+  fi
+  for cand in font-noto-cjk fonts-noto-cjk-ttf fonts-noto-cjk; do
+    if apk search -x "$cand" 2>/dev/null | grep -q .; then
+      pkgs+=("$cand")
+      break
+    fi
+  done
+  apk add "${pkgs[@]}"
 }
 
 install_ibus_for_family() {
@@ -2455,6 +2572,10 @@ install_ibus_for_family() {
     void)
       log "$(msg "[1/3] ibus-hangul 및 한글 폰트 패키지 설치 (xbps-install)..." "[1/3] Installing ibus-hangul + Korean fonts (xbps-install)...")"
       xbps-install -Sy ibus ibus-hangul noto-fonts-cjk
+      ;;
+    alpine)
+      log "$(msg "[1/3] ibus-hangul 및 한글 폰트 패키지 설치 (apk)..." "[1/3] Installing ibus-hangul + Korean fonts (apk)...")"
+      alpine_install_apk_pkgs "ibus"
       ;;
     solus)
       log "$(msg "[1/3] ibus-hangul 패키지 설치 (eopkg)..." "[1/3] Installing ibus-hangul (eopkg)...")"
@@ -2663,17 +2784,23 @@ main() {
     if [[ "$need_reboot" != "true" && "$IBUS_CUTEFISH_WL" != "true" && ! "${DESKTOP,,}" == *"gnome"* && -S "/run/user/$TARGET_UID/bus" ]] && \
        [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]] && \
        command -v ibus-daemon >/dev/null 2>&1 && ! proc_running "$TARGET_UID" "ibus-daemon"; then
-      sudo -u "$TARGET_USER" \
-        XDG_RUNTIME_DIR="/run/user/$TARGET_UID" \
-        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
-        ${DISPLAY:+DISPLAY="$DISPLAY"} \
-        ${WAYLAND_DISPLAY:+WAYLAND_DISPLAY="$WAYLAND_DISPLAY"} \
-        ibus-daemon -drxR >/dev/null 2>&1 || true
-      sleep 1
-      sudo -u "$TARGET_USER" \
-        XDG_RUNTIME_DIR="/run/user/$TARGET_UID" \
-        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
-        ibus engine hangul >/dev/null 2>&1 || true
+      if command -v sudo >/dev/null 2>&1; then
+        sudo -u "$TARGET_USER" \
+          XDG_RUNTIME_DIR="/run/user/$TARGET_UID" \
+          DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
+          ${DISPLAY:+DISPLAY="$DISPLAY"} \
+          ${WAYLAND_DISPLAY:+WAYLAND_DISPLAY="$WAYLAND_DISPLAY"} \
+          ibus-daemon -drxR >/dev/null 2>&1 || true
+        sleep 1
+        sudo -u "$TARGET_USER" \
+          XDG_RUNTIME_DIR="/run/user/$TARGET_UID" \
+          DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
+          ibus engine hangul >/dev/null 2>&1 || true
+      else
+        run_as_user_sh "$TARGET_USER" "${DISPLAY:+export DISPLAY='$DISPLAY'; }${WAYLAND_DISPLAY:+export WAYLAND_DISPLAY='$WAYLAND_DISPLAY'; }ibus-daemon -drxR >/dev/null 2>&1 || true" || true
+        sleep 1
+        run_as_user_sh "$TARGET_USER" "ibus engine hangul >/dev/null 2>&1 || true" || true
+      fi
     fi
   else
   local KDE_WILL KDE6_WAYLAND CUTEFISH_WAYLAND
@@ -2963,20 +3090,26 @@ EOF
 
     alpine)
       log "$(msg "[1/4] fcitx5 및 한글 폰트 패키지 설치 (apk)..." "[1/4] Installing fcitx5 + Korean fonts (apk)...")"
-      apk update
-      apk add fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-noto-cjk
+      alpine_install_apk_pkgs "fcitx5"
       disable_conflicting_imes "fcitx5" "$TARGET_USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP"
+      clear_desktop_shortcut_conflicts "$TARGET_USER" "$TARGET_UID" "$DESKTOP"
       log "$(msg "[2/4] 환경변수 설정..." "[2/4] Configuring environment variables...")"
       if [[ "$KDE6_WAYLAND" == "true" ]]; then
         write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$KDE6_WAYLAND" "$TARGET_HOME/.xprofile"
+        if ! grep -qE '^[[:space:]]*(export[[:space:]]+)?XMODIFIERS=' "$TARGET_HOME/.profile" 2>/dev/null; then
+          [[ -s "$TARGET_HOME/.profile" ]] && [[ -n "$(tail -c 1 "$TARGET_HOME/.profile" 2>/dev/null | tr -d '\n')" ]] && printf '\n' >> "$TARGET_HOME/.profile"
+          printf '\n# fcitx5 environment variables (XWayland)\nexport XMODIFIERS=@im=fcitx\n' >> "$TARGET_HOME/.profile"
+          chown "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.profile"
+        fi
       else
         write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
         append_profile_env "$TARGET_HOME/.profile" "$TARGET_UID" "$TARGET_GID" "fcitx"
+        append_profile_env "$TARGET_HOME/.xprofile" "$TARGET_UID" "$TARGET_GID" "fcitx"
       fi
       log "$(msg "[3/4] Fcitx5 프로필·핫키 구성..." "[3/4] Configuring Fcitx5 profile and hotkeys...")"
       write_fcitx5_user_config "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
       log "$(msg "[4/4] 자동시작 등록..." "[4/4] Registering autostart...")"
-      write_autostart_fcitx5 "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
+      write_autostart_fcitx5 "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP"
       ;;
 
     solus)
@@ -3070,12 +3203,16 @@ EOF
     if [[ "$need_reboot" != "true" && "${CUTEFISH_WAYLAND:-false}" != "true" && -S "/run/user/$TARGET_UID/bus" ]] && \
        [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]] && \
        command -v fcitx5 >/dev/null 2>&1 && ! proc_running "$TARGET_UID" "fcitx5"; then
-      sudo -u "$TARGET_USER" \
-        XDG_RUNTIME_DIR="/run/user/$TARGET_UID" \
-        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
-        ${DISPLAY:+DISPLAY="$DISPLAY"} \
-        ${WAYLAND_DISPLAY:+WAYLAND_DISPLAY="$WAYLAND_DISPLAY"} \
-        fcitx5 -d >/dev/null 2>&1 || true
+      if command -v sudo >/dev/null 2>&1; then
+        sudo -u "$TARGET_USER" \
+          XDG_RUNTIME_DIR="/run/user/$TARGET_UID" \
+          DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
+          ${DISPLAY:+DISPLAY="$DISPLAY"} \
+          ${WAYLAND_DISPLAY:+WAYLAND_DISPLAY="$WAYLAND_DISPLAY"} \
+          fcitx5 -d >/dev/null 2>&1 || true
+      else
+        run_as_user_sh "$TARGET_USER" "${DISPLAY:+export DISPLAY='$DISPLAY'; }${WAYLAND_DISPLAY:+export WAYLAND_DISPLAY='$WAYLAND_DISPLAY'; }fcitx5 -d >/dev/null 2>&1 || true" || true
+      fi
     fi
   fi
 
