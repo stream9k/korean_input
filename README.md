@@ -12,18 +12,15 @@
 
 배포판을 찾거나 `git`, `chmod +x`를 실행할 필요가 없습니다. 터미널(`Ctrl + Alt + T`)을 열고 아래 명령어를 붙여넣으세요.
 
-```bash
-# curl 사용 (권장)
-curl -fsSL https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash
+```sh
+# 모든 배포판·모든 셸(bash, fish, zsh, ash, dash) 범용 원라인 (curl/wget · sudo/doas/su · bash/sh 자동 대응)
+sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh; if command -v curl >/dev/null 2>&1; then curl -fsSL "$U"; else wget -qO- "$U"; fi | sh'
 ```
 
-```bash
-# curl이 없는 환경인 경우 (wget 사용)
-wget -qO- https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash
-```
+> *기존 방식(`curl -fsSL https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash`)도 그대로 지원됩니다.*
 
 > 🛡️ **실행 전 변경 내역 확인**: 스크립트는 시스템을 먼저 조사해 감지된 환경(OS·데스크톱·기존 입력기)과 권장 입력기(`fcitx5-hangul`, RHEL 계열은 `ibus-hangul`), 설치/수정할 패키지·설정 파일을 출력한 뒤 `[y/N/ibus]`(또는 `[y/N]`) 확인을 받습니다.
-> * IBus를 원하시면 확인 프롬프트에서 **`ibus`** 를 입력하거나 `--ibus` 옵션(`... | sudo bash -s -- --ibus`)으로 바로 전환할 수 있습니다.
+> * IBus를 원하시면 확인 프롬프트에서 **`ibus`** 를 입력하거나 `--ibus` 옵션(`... | sh -s -- --ibus`)으로 바로 전환할 수 있습니다.
 > * 무인 실행 시에는 `-s -- --yes`(로컬 실행 시 `--yes` 또는 `-y`) 옵션을 추가하세요.
 
 ### 설치 완료 후

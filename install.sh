@@ -1,14 +1,136 @@
-#!/usr/bin/env bash
+#!/usr/bin/env sh
 # Linux Korean Input Method (fcitx5-hangul / ibus-hangul / kime) Auto-Detect Installer
-# Supports 18 distro families with automatic KO/EN terminal output & Noto CJK Korean font install.
-# Usage (no git / chmod required):
-#   curl -fsSL https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash
-#   or wget: wget -qO- https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash
-#   or local: sudo bash install.sh [--lang=ko|--lang=en] [--ibus|--fcitx5|--kime|--ime=ibus|fcitx5|kime] [-y|--yes]
+# Supports 18 distro families (incl. Alpine Linux / BusyBox / musl) with automatic KO/EN output & Noto CJK fonts.
+# Usage (no git / chmod / sudo / bash / curl required):
+#   sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh; if command -v curl >/dev/null 2>&1; then curl -fsSL "$U"; else wget -qO- "$U"; fi | sh'
+#   or legacy: curl -fsSL https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash
+#   or local:  sh install.sh [--lang=ko|--lang=en] [--ibus|--fcitx5|--kime|--ime=ibus|fcitx5|kime] [-y|--yes]
+
+if [ -n "${BASH_VERSION:-}" ]; then
+  case ":${SHELLOPTS:-}:" in *:posix:*) set +o posix ;; esac
+fi
+
+if [ -z "${BASH_VERSION:-}" ] || [ "$(id -u)" -ne 0 ]; then
+  _bs_tmp=""
+  _bs_cleanup() {
+    [ -n "${_bs_tmp:-}" ] && rm -f "$_bs_tmp" 2>/dev/null || true
+  }
+  trap _bs_cleanup EXIT INT TERM
+
+  if [ ! -t 0 ] && [ ! -f "$0" ]; then
+    cat >/dev/null 2>&1 || true
+  fi
+
+  _bs_fetch() {
+    if command -v curl >/dev/null 2>&1; then
+      curl -fsSL "$1" -o "$2"
+    elif command -v wget >/dev/null 2>&1; then
+      wget -qO "$2" "$1"
+    else
+      printf '❌ curl 또는 wget 이 필요합니다. (curl or wget is required)\n' >&2
+      return 1
+    fi
+  }
+
+  _bs_sq() {
+    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+  }
+
+  _bs_tty=""
+  if ( : </dev/tty ) 2>/dev/null; then
+    _bs_tty="/dev/tty"
+  fi
+
+  _bs_run_with_tty() {
+    if [ -n "$_bs_tty" ]; then
+      "$@" <"$_bs_tty"
+    else
+      "$@"
+    fi
+  }
+
+  _bs_target_shell="bash"
+  _bs_target_script=""
+  if [ -z "${BASH_VERSION:-}" ] && ! command -v bash >/dev/null 2>&1; then
+    if command -v apk >/dev/null 2>&1; then
+      _bs_target_shell="sh"
+      _bs_tmp=$(mktemp /tmp/korean_input_alpine.XXXXXX)
+      _bs_fetch "https://raw.githubusercontent.com/stream9k/korean_input/main/scripts/alpine/alpine-desktop.sh" "$_bs_tmp" || exit 1
+      chmod +x "$_bs_tmp" 2>/dev/null || true
+      _bs_target_script="$_bs_tmp"
+    else
+      printf '❌ bash 가 설치되어 있지 않습니다. bash를 설치한 뒤 다시 실행하세요.\n' >&2
+      exit 1
+    fi
+  elif [ -f "$0" ] && [ -r "$0" ] && grep -q 'SCRIPT_VERSION=' "$0" 2>/dev/null; then
+    _bs_target_script="$0"
+  else
+    _bs_tmp=$(mktemp /tmp/korean_input_install.XXXXXX)
+    _bs_fetch "https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh" "$_bs_tmp" || exit 1
+    chmod +x "$_bs_tmp" 2>/dev/null || true
+    _bs_target_script="$_bs_tmp"
+  fi
+
+  _bs_rc=0
+  if [ "$(id -u)" -eq 0 ]; then
+    _bs_run_with_tty "$_bs_target_shell" "$_bs_target_script" "$@" || _bs_rc=$?
+    exit "$_bs_rc"
+  fi
+
+  _bs_orig_user="${SUDO_USER:-${DOAS_USER:-${USER:-$(id -un 2>/dev/null || true)}}}"
+  _bs_elevate() {
+    _be_tool="$1"
+    _be_sh="$2"
+    _be_script="$3"
+    shift 3
+    set -- env \
+      "SUDO_USER=$_bs_orig_user" \
+      ${DISPLAY:+"DISPLAY=$DISPLAY"} \
+      ${WAYLAND_DISPLAY:+"WAYLAND_DISPLAY=$WAYLAND_DISPLAY"} \
+      ${XDG_CURRENT_DESKTOP:+"XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP"} \
+      ${XDG_SESSION_TYPE:+"XDG_SESSION_TYPE=$XDG_SESSION_TYPE"} \
+      ${LANG:+"LANG=$LANG"} \
+      ${LC_ALL:+"LC_ALL=$LC_ALL"} \
+      "$_be_sh" "$_be_script" "$@"
+    _bs_run_with_tty "$_be_tool" "$@"
+  }
+
+  _bs_has_doas=false
+  if command -v doas >/dev/null 2>&1; then
+    if grep -rqE '^[[:space:]]*permit([[:space:]]|$)' /etc/doas.conf /etc/doas.d 2>/dev/null; then
+      _bs_has_doas=true
+    elif [ -e /etc/doas.conf ] && [ ! -r /etc/doas.conf ]; then
+      _bs_has_doas=true
+    fi
+  fi
+
+  if command -v sudo >/dev/null 2>&1; then
+    _bs_elevate sudo "$_bs_target_shell" "$_bs_target_script" "$@" || _bs_rc=$?
+  elif [ "$_bs_has_doas" = "true" ]; then
+    _bs_elevate doas "$_bs_target_shell" "$_bs_target_script" "$@" || _bs_rc=$?
+  elif command -v su >/dev/null 2>&1; then
+    _bs_cmd=""
+    for _bs_v in SUDO_USER DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE LANG LC_ALL; do
+      eval "_bs_val=\${$_bs_v:-}"
+      [ "$_bs_v" = "SUDO_USER" ] && _bs_val="$_bs_orig_user"
+      [ -n "$_bs_val" ] && _bs_cmd="${_bs_cmd}${_bs_v}=$(_bs_sq "$_bs_val") "
+    done
+    _bs_cmd="${_bs_cmd}$(_bs_sq "$_bs_target_shell") $(_bs_sq "$_bs_target_script")"
+    for _bs_a in "$@"; do
+      _bs_cmd="${_bs_cmd} $(_bs_sq "$_bs_a")"
+    done
+    printf '🔑 root 비밀번호를 입력해 주세요 (su root)...\n' >&2
+    _bs_run_with_tty su -c "$_bs_cmd" root || _bs_rc=$?
+  else
+    printf '❌ root 권한 상승 도구(sudo / doas / su)를 찾지 못했습니다. root 셸에서 다시 실행하세요.\n' >&2
+    _bs_rc=1
+  fi
+  exit "$_bs_rc"
+fi
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.7"
+SCRIPT_VERSION="1.8.1"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
@@ -113,7 +235,7 @@ run_as_user_sh() {
   else
     [[ -n "$_uid" && -d "/run/user/$_uid" ]] && _pre="export XDG_RUNTIME_DIR='/run/user/$_uid'; "
     [[ -n "$_uid" && -S "/run/user/$_uid/bus" ]] && _pre="${_pre}export DBUS_SESSION_BUS_ADDRESS='unix:path=/run/user/$_uid/bus'; "
-    su -s /bin/sh "$_u" -c "${_pre}${_cmd}" </dev/null
+    su -s /bin/sh -c "${_pre}${_cmd}" "$_u" </dev/null
   fi
 }
 
@@ -140,7 +262,7 @@ run_user_gsettings() {
       _esc=$(printf '%s' "$_item" | sed "s/'/'\\\\''/g")
       _q_cmd="${_q_cmd:+${_q_cmd} }'${_esc}'"
     done
-    su -s /bin/sh "$_u" -c "env $_q_cmd" </dev/null
+    su -s /bin/sh -c "env $_q_cmd" "$_u" </dev/null
   fi
 }
 

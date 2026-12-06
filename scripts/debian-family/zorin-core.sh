@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.7.7"
+SCRIPT_VERSION="1.8.1"
 LOG_FILE="/var/log/install-hangul-zorin-core.log"
 BACKUP_DIR="/root/hangul-backup-$(date +%Y%m%d-%H%M%S)"
 
@@ -64,7 +64,7 @@ run_as_user_sh() {
   else
     [[ -n "$_uid" && -d "/run/user/$_uid" ]] && _pre="export XDG_RUNTIME_DIR='/run/user/$_uid'; "
     [[ -n "$_uid" && -S "/run/user/$_uid/bus" ]] && _pre="${_pre}export DBUS_SESSION_BUS_ADDRESS='unix:path=/run/user/$_uid/bus'; "
-    su -s /bin/sh "$_u" -c "${_pre}${_cmd}" </dev/null
+    su -s /bin/sh -c "${_pre}${_cmd}" "$_u" </dev/null
   fi
 }
 
@@ -91,7 +91,7 @@ run_user_gsettings() {
       _esc=$(printf '%s' "$_item" | sed "s/'/'\\\\''/g")
       _q_cmd="${_q_cmd:+${_q_cmd} }'${_esc}'"
     done
-    su -s /bin/sh "$_u" -c "env $_q_cmd" </dev/null
+    su -s /bin/sh -c "env $_q_cmd" "$_u" </dev/null
   fi
 }
 

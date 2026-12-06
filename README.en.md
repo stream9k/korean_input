@@ -13,18 +13,15 @@ This tool automatically detects your distribution and configures **`fcitx5-hangu
 
 No `git` required, no `chmod +x` needed, and no need to select your distro manually. Open your terminal (`Ctrl + Alt + T`) and paste:
 
-```bash
-# Using curl (recommended)
-curl -fsSL https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash
+```sh
+# Universal one-liner for all distros & shells (bash, fish, zsh, ash, dash) — auto-handles curl/wget, sudo/doas/su, bash/sh
+sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh; if command -v curl >/dev/null 2>&1; then curl -fsSL "$U"; else wget -qO- "$U"; fi | sh'
 ```
 
-```bash
-# Using wget (if curl is missing)
-wget -qO- https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash
-```
+> *Legacy `curl -fsSL https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash` also remains supported.*
 
 > 🛡️ **Pre-flight Confirmation**: Before modifying anything, the installer inspects your OS, desktop session, and existing IMEs, prints all planned package and config changes with the recommended IME (`fcitx5-hangul`, or `ibus-hangul` on RHEL), and prompts `[y/N/ibus]` (or `[y/N]`).
-> * Prefer IBus? Type **`ibus`** at the confirmation prompt or pass `--ibus` (`... | sudo bash -s -- --ibus`).
+> * Prefer IBus? Type **`ibus`** at the confirmation prompt or pass `--ibus` (`... | sh -s -- --ibus`).
 > * For unattended runs, append `-s -- --yes` (or `--yes` / `-y` locally).
 
 ### After Installation
