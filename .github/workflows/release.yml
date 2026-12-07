@@ -15,8 +15,44 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify install.sh syntax
-        run: bash -n install.sh
+      - name: Verify install.sh, generated scripts, and JS syntax
+        run: |
+          bash -n install.sh
+          while IFS= read -r -d '' f; do
+            shebang=$(head -n 1 "$f")
+            case "$shebang" in
+              *bash*) bash -n "$f" ;;
+              *) sh -n "$f" ;;
+            esac
+          done < <(find scripts -type f -name '*.sh' -print0)
+          node --check js/data.js
+          node --check js/templates.js
+          node --check js/app.js
+          node --check generate_scripts.js
+
+      - name: Smoke test detect_family logic
+        run: |
+          bash -c '
+            set -euo pipefail
+            tmp=$(mktemp -d)
+            trap "rm -rf $tmp" EXIT
+            fn_src=$(sed -n "/^detect_family()/,/^}/p" install.sh | sed "s|/etc/os-release|$tmp/os-release|g")
+            mkdir -p "$tmp/bin-apt" "$tmp/bin-pacman"
+            printf "#!/bin/sh\nexit 0\n" > "$tmp/bin-apt/apt-get"
+            printf "#!/bin/sh\nexit 0\n" > "$tmp/bin-pacman/pacman"
+            chmod +x "$tmp/bin-apt/apt-get" "$tmp/bin-pacman/pacman"
+            run_case() {
+              local id="$1" bin_dir="$2" expected="$3"
+              printf "ID=%s\n" "$id" > "$tmp/os-release"
+              local out
+              out=$(PATH="$bin_dir" /bin/bash -c "$fn_src; detect_family")
+              [ "$out" = "$expected" ] || { echo "Expected $expected for $id, got $out" >&2; exit 1; }
+            }
+            run_case pclinuxos "$tmp/bin-apt" mandriva-family
+            run_case magos "$tmp/bin-apt" mandriva-family
+            run_case kaos "$tmp/bin-pacman" kaos
+            run_case ubuntu "$tmp/bin-apt" debian-family
+          '
 
       - name: Package release assets
         run: |

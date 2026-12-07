@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-fcitx5-arch.log"
 
 LOG_ENABLED=false
@@ -236,6 +236,9 @@ append_conflict_ime_warn() {
     _w=" ⚠️  참고: 기존 입력기(${_existing_ime})가 감지되었습니다. 기존 입력기가 새 입력기와 충돌할 수 있으므로 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화하겠습니다."
     if [[ "$_target_ime" != "ibus" && "${_desktop,,}" == *"gnome"* && "$_existing_ime" == *"ibus-daemon"* ]]; then
       _w="${_w}\n ℹ️  GNOME 안내: ibus-daemon 자체는 GNOME Shell 기본 기능(이모지·화상키보드·Wayland 입력) 유지를 위해 종료·차단하지 않으며, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화합니다."
+      if [[ "$_target_ime" == "fcitx5" ]]; then
+        _w="${_w}\n 💡 GNOME 경량 대안: 기본 내장 ibus-daemon을 그대로 활용해 Qt 의존성 없이 가볍게 설치하려면 웹 생성기의 'ibus-hangul' 스크립트 또는 'install.sh --ibus'를 사용할 수 있습니다."
+      fi
     fi
   fi
   if [[ -n "$_base" && -n "$_w" ]]; then
@@ -1132,7 +1135,7 @@ detect_fcitx5_family() {
     err "NixOS는 선언적 OS이므로 스크립트로 패키지를 직접 설치하지 않습니다. scripts/nixos/ 설정 조각을 /etc/nixos/configuration.nix 에 병합하세요."
   fi
   if [[ "$_id" == "kaos" ]]; then
-    echo "kaos"; return
+    err "KaOS 공식 저장소에 fcitx5-hangul 패키지가 제공되지 않아 자동 설치가 지원되지 않습니다. 한글 글꼴만 필요하면 'sudo pacman -S noto-fonts'를 실행하고, 한글 입력은 fcitx5-hangul 소스 빌드 또는 KDE 키보드 설정을 이용하세요."
   fi
   if [[ "$_id" == "altlinux" || -f /etc/altlinux-release ]]; then
     err "ALT Linux(apt-rpm)는 전용 스크립트(scripts/alt/alt-workstation.sh) 또는 만능 install.sh 사용을 권장합니다."
@@ -1152,7 +1155,7 @@ detect_fcitx5_family() {
       ;;
   esac
   case "$_id" in
-    mageia|openmandriva*)
+    mageia|openmandriva*|pclinuxos|magos|pclone)
       err "Mandriva 계열(${_id})은 전용 스크립트(scripts/mandriva-family/) 또는 만능 install.sh 사용을 권장합니다."
       ;;
   esac
@@ -1203,7 +1206,7 @@ main() {
 
   case "$_fcitx5_family" in
     debian)
-      _pkg_summary="   - apt-get update 후 레거시 fcitx(4.x) 제거 및 autoremove --purge\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt, fcitx5-configtool, fonts-noto-cjk (+ 사용 가능한 gtk3/gtk4/qt5/qt6 프론트엔드)"
+      _pkg_summary="   - apt-get update 후 레거시 fcitx(4.x) 제거 및 autoremove --purge\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt, fonts-noto-cjk (+ 사용 가능한 gtk3/gtk4/qt5/qt6 프론트엔드)"
       _cfg_summary="   - im-config -n fcitx5 적용 및 데스크톱 단축키 충돌 해제(gsettings)\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\n   - $TARGET_HOME/.config/environment.d/fcitx5.conf, /etc/environment, $TARGET_HOME/.xsessionrc\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 팝업 등록"
       _extra_warn=" ⚠️  참고: 기존 fcitx 4.x 패키지 및 미사용 의존성(autoremove)이 제거됩니다."
       ;;
@@ -1239,10 +1242,6 @@ main() {
       _pkg_summary="   - steamos-readonly disable → pacman-key init/populate → pacman -Sy --needed: fcitx5-im, fcitx5-hangul, fcitx5-configtool, fcitx5-gtk, fcitx5-qt, noto-fonts-cjk → steamos-readonly enable"
       _cfg_summary="   - $TARGET_HOME/.config/environment.d/fcitx5.conf, /etc/environment, $TARGET_HOME/.xprofile\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 팝업 등록"
       _extra_warn=" ⚠️  참고: SteamOS 루트 파일시스템 읽기 전용 상태를 일시 해제했다가 복구합니다."
-      ;;
-    kaos)
-      _pkg_summary="   - pacman -Syu --needed --noconfirm: fcitx5, fcitx5-hangul, fcitx5-qt, fcitx5-configtool, noto-fonts-cjk (미설치 시 부분 업그레이드 방지)"
-      _cfg_summary="   - $TARGET_HOME/.config/environment.d/fcitx5.conf, /etc/environment, $TARGET_HOME/.xprofile\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 팝업 등록"
       ;;
     opensuse|opensuse-transactional)
       if [[ "$_fcitx5_family" == "opensuse-transactional" ]]; then
@@ -1282,7 +1281,7 @@ main() {
       apt-get purge -y -qq fcitx fcitx-bin fcitx-data fcitx-hangul fcitx-config-gtk \
         fcitx-frontend-all fcitx-frontend-gtk2 fcitx-frontend-gtk3 fcitx-frontend-qt5 2>/dev/null || true
       apt-get autoremove --purge -y -qq
-      local _deb_pkgs=(fcitx5 fcitx5-hangul fcitx5-config-qt fcitx5-configtool fonts-noto-cjk)
+      local _deb_pkgs=(fcitx5 fcitx5-hangul fcitx5-config-qt fonts-noto-cjk)
       local _opt_pkg
       for _opt_pkg in fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 fcitx5-frontend-qt5 fcitx5-frontend-qt6; do
         if apt-cache show "$_opt_pkg" >/dev/null 2>&1; then
@@ -1344,15 +1343,6 @@ main() {
         fcitx5-im fcitx5-hangul fcitx5-configtool \
         fcitx5-gtk fcitx5-qt noto-fonts-cjk
       steamos-readonly enable
-      ;;
-    kaos)
-      log "[1/5] fcitx5 및 한글 폰트 설치 (KaOS pacman)..."
-      if pacman -T fcitx5 fcitx5-hangul fcitx5-qt fcitx5-configtool noto-fonts-cjk >/dev/null 2>&1; then
-        ok "필수 패키지가 이미 설치되어 있어 pacman 업그레이드를 건너뜁니다"
-      else
-        pacman -Syu --needed --noconfirm \
-          fcitx5 fcitx5-hangul fcitx5-qt fcitx5-configtool noto-fonts-cjk
-      fi
       ;;
     opensuse|opensuse-transactional)
       local _suse_pkgs=(fcitx5 fcitx5-hangul fcitx5-configtool)
@@ -1416,8 +1406,12 @@ main() {
         run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.gnome.desktop.wm.keybindings switch-input-source-backward "[]" 2>/dev/null || true
         ;;
       *XFCE*|*xfce*)
-        run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.xfce.keyboard-shortcuts.commands.custom "<Super>space" "" 2>/dev/null || true
-        run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.xfce.keyboard-shortcuts.commands.custom "<Shift><Super>space" "" 2>/dev/null || true
+        if command -v xfconf-query >/dev/null 2>&1; then
+          local _xf_prop
+          for _xf_prop in '/commands/custom/<Super>space' '/commands/custom/<Shift><Super>space'; do
+            run_as_user_sh "$USER" "if xfconf-query -c xfce4-keyboard-shortcuts -p '$_xf_prop' >/dev/null 2>&1; then xfconf-query -c xfce4-keyboard-shortcuts -p '$_xf_prop' -r >/dev/null 2>&1 || true; fi" 2>/dev/null || true
+          done
+        fi
         ;;
       *MATE*|*mate*)
         run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.mate.Marco.global-keybindings switch-input-source "" 2>/dev/null || true
@@ -1514,7 +1508,7 @@ EOF
     fedora-atomic)
       write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "false" "true" "$TARGET_HOME/.xprofile" "true"
       ;;
-    arch|steamos|kaos)
+    arch|steamos)
       write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xprofile" "false"
       ;;
     fedora|rhel|opensuse|opensuse-transactional)
@@ -1582,7 +1576,7 @@ EOF
         run_as_user_sh "$USER" 'systemctl --user daemon-reload 2>/dev/null || true' || true
       fi
       ok "자동시작 등록"
-    elif [[ "$_fcitx5_family" == "debian" || "$_fcitx5_family" == "vanilla" || "$_fcitx5_family" == "arch" || "$_fcitx5_family" == "steamos" || "$_fcitx5_family" == "kaos" ]] || \
+    elif [[ "$_fcitx5_family" == "debian" || "$_fcitx5_family" == "vanilla" || "$_fcitx5_family" == "arch" || "$_fcitx5_family" == "steamos" ]] || \
        { [[ "$_kde6_wayland" != "true" && ! -f /etc/xdg/autostart/org.fcitx.Fcitx5.desktop && ! -f /etc/xdg/autostart/fcitx5-wayland-launcher.desktop ]]; }; then
       local ADIR="$TARGET_HOME/.config/autostart"
       mkdir -p "$ADIR"
@@ -1618,7 +1612,11 @@ EOF
       if [[ -n "$_src" && -f "$_src" ]]; then
         cp "$_src" "$_p"
       else
-        [[ "$_exec" == "true" ]] && printf '#!/bin/sh\n' > "$_p" || touch "$_p"
+        if [[ "$_exec" == "true" ]]; then
+          printf '#!/bin/sh\n' > "$_p"
+        else
+          touch "$_p"
+        fi
       fi
     fi
     if ! grep -qE '^[[:space:]]*(exec(-once)?[[:space:]]*(=[[:space:]]*)?(--no-startup-id[[:space:]]+)?|(/usr(/local)?/bin/)?)fcitx5([[:space:]]|$)' "$_p" 2>/dev/null; then

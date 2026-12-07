@@ -49,7 +49,7 @@ The Web Generator offers two execution choices:
 
 ## 📌 Distro-Specific One-Liners
 
-Representative one-liners from our **199 pre-generated scripts across 20 families**:
+Representative one-liners from our **199 pre-generated scripts across 19 families**:
 
 | Distro | Desktop / Edition | IME | One-Line Command |
 |:---|:---|:---|:---|
@@ -79,9 +79,9 @@ Representative one-liners from our **199 pre-generated scripts across 20 familie
 * **openSUSE Family (9 scripts)**: Tumbleweed, Leap, MicroOS, Slowroll, Aeon, etc.
 * **NixOS Family (7 scripts)**: GNOME, KDE, Hyprland, Sway, Minimal, GLF OS, Nixbook
 * **Enterprise RHEL Family (5 scripts)**: RHEL, Rocky Linux, AlmaLinux, CentOS Stream, Oreon (`ibus-hangul` standard stack)
-* **Independent / Lightweight (24 scripts)**: Void Linux, Alpine Linux, Solus, Gentoo, Mageia, KaOS, Guix, etc.
+* **Independent / Lightweight (23 scripts)**: Void Linux, Alpine Linux, Solus, Gentoo, Mageia, Guix, etc.
 * **fcitx5-hangul Forced Universal IME (4 scripts)**: Standard `fcitx5-hangul` family-generic scripts for Debian/Ubuntu, Fedora, Arch, openSUSE (switches away from default IBus)
-* **ibus-hangul Alternative IME (4 scripts)**: GNOME-friendly universal `ibus-hangul` scripts for Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE
+* **ibus-hangul Alternative IME (5 scripts)**: GNOME-friendly universal `ibus-hangul` scripts for Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, Alpine
 * **kime Alternative IME (4 scripts)**: Rust-based `kime` scripts for Debian, Fedora/RHEL (EL source build), Arch, openSUSE
 
 </details>

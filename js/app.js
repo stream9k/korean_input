@@ -25,7 +25,6 @@ const I18N = {
   ko: {
     pageTitle: "리눅스 한글 입력기 자동 설치 스크립트 생성기",
     heroTitle: "한글 입력기 자동 설치 스크립트",
-    heroSubtitle: "",
     shortUrlTitle: "단축 주소",
     heroTitleTooltip: "초기 화면으로 돌아가기",
     step0Title: "⚡ 0단계: 배포판 선택 없이 한 줄 자동 설치 (권장)",
@@ -91,7 +90,7 @@ const I18N = {
     thLicense: "라이선스",
     thSource: "출처",
     footerMeta: "MIT License · 커뮤니티 기여 환영",
-    badges: { verified: "검증됨 ✅", beta: "베타 ⚠️", experimental: "실험적 🧪", },
+    badges: { verified: "검증됨 ✅", beta: "베타 ⚠️", experimental: "실험적 🧪", unknown: "알 수 없음 ⚠️" },
     infoLabels: { distro: "배포판", base: "베이스", pkgMgr: "패키지 관리자", imConfig: "입력기 설정", edition: "에디션", scriptId: "스크립트 ID" },
     nixOnelinerLabel: "NixOS 적용 방법 (/etc/nixos/configuration.nix 병합):",
     nixOnelinerBody: (rawUrl, file) => `# 1. 설정 파일 다운로드 또는 위 내용을 복사해 /etc/nixos/configuration.nix 에 병합\ncurl -sL ${rawUrl} -o ${file}\n\n# 2. 시스템 재빌드 및 적용\nsudo nixos-rebuild switch`,
@@ -118,7 +117,6 @@ const I18N = {
   en: {
     pageTitle: "Linux Korean Input Method Auto-Installer Generator",
     heroTitle: "Linux Korean Input Method Installer",
-    heroSubtitle: "",
     shortUrlTitle: "Short URL",
     heroTitleTooltip: "Reset to home",
     step0Title: "⚡ Step 0: One-Line Auto-Detect Installer (Recommended)",
@@ -184,7 +182,7 @@ const I18N = {
     thLicense: "License",
     thSource: "Source",
     footerMeta: "MIT License · Community Contributions Welcome",
-    badges: { verified: "Verified ✅", beta: "Beta ⚠️", experimental: "Experimental 🧪", },
+    badges: { verified: "Verified ✅", beta: "Beta ⚠️", experimental: "Experimental 🧪", unknown: "Unknown ⚠️" },
     infoLabels: { distro: "Distro", base: "Base", pkgMgr: "Package Manager", imConfig: "IM Config", edition: "Edition", scriptId: "Script ID" },
     nixOnelinerLabel: "NixOS Setup (Merge into /etc/nixos/configuration.nix):",
     nixOnelinerBody: (rawUrl, file) => `# 1. Download snippet or copy above into /etc/nixos/configuration.nix\ncurl -sL ${rawUrl} -o ${file}\n\n# 2. Rebuild and switch\nsudo nixos-rebuild switch`,
@@ -213,58 +211,85 @@ const I18N = {
 function tLabel(str) {
   if (currentLang !== "en" || typeof str !== "string") return str;
   return str
-    .replace("(기본 권장)", "(Recommended Default)")
-    .replace("(기본)", "(Default)")
-    .replace("(단일 에디션)", "(Single Edition)")
-    .replace("(단일)", "(Single)")
-    .replace("(직접 구성)", "(Manual Setup)")
-    .replace("(사전 구성 많음)", "(Rich Pre-config)")
-    .replace("(사전 구성)", "(Pre-configured)")
-    .replace("(별도 항목 참조)", "(See dedicated entry)")
-    .replace("(온라인 선택)", "(Online Installer)")
-    .replace("(온라인 인스톨러)", "(Online Installer)")
-    .replace("(신규 하드웨어 커널)", "(HWE Kernel)")
-    .replace("(COSMIC 곧 전환)", "(COSMIC upcoming)")
-    .replace("(동일)", "(Same as GNOME)")
-    .replace("(레이아웃 선택 가능)", "(Layout options)")
-    .replace("(서버/헤드리스)", "(Server/Headless)")
-    .replace("(불변 GNOME)", "(Immutable GNOME)")
-    .replace("(불변 Debian)", "(Immutable Debian)")
-    .replace("(불변 OS)", "(Immutable OS)")
-    .replace("(NixOS 기반 · Cinnamon)", "(NixOS-based · Cinnamon)")
-    .replace("(NixOS 기반 게이밍)", "(NixOS-based Gaming)")
-    .replace("(함수형, 설정 파일 기반)", "(Functional, Declarative)")
-    .replace("(GNU 함수형)", "(GNU Functional)")
-    .replace("(소스 기반)", "(Source-based)")
-    .replace("(Portage 기반)", "(Portage-based)")
-    .replace("(KDE/Qt 전용)", "(KDE/Qt only)")
-    .replace("(Non-systemd / SysVinit 지원)", "(Non-systemd / SysVinit supported)")
-    .replace("(Non-systemd 포함)", "(incl. Non-systemd)")
-    .replace("(Bluefin 기반)", "(Bluefin-based)")
-    .replace("(Alma 기반 데스크톱)", "(Alma-based Desktop)")
-    .replace("(Alpine 기반)", "(Alpine-based)")
-    .replace("(Rust 기반 대안 입력기)", "(Rust Alternative IME)")
-    .replace("fcitx5-hangul (표준 범용 한글 입력기)", "fcitx5-hangul (Standard Universal IME)")
-    .replace("크로스 배포판 표준 한글 입력기", "Cross-distro Standard Korean IME")
-    .replace("ibus-hangul (GNOME 친화 대안 입력기)", "ibus-hangul (GNOME-friendly Alternative IME)")
-    .replace("GNOME 네이티브 통합 / 대안 입력기", "GNOME-native Integration / Alternative IME")
-    .replace("kime (Rust 기반 경량 입력기)", "kime (Lightweight Rust IME)")
-    .replace("Wayland 네이티브 대안 입력기", "Wayland-native Alternative IME")
-    .replace("소스 빌드(EL)", "Source Build (EL)")
-    .replace("(소스 빌드)", "(Source Build)")
-    .replace("Ubuntu/Debian 주요 파생", "Ubuntu/Debian Derivatives")
-    .replace("Ubuntu / Debian 주요 파생", "Ubuntu / Debian Derivatives")
-    .replace("보안 데비안", "Security Debian")
-    .replace("파생", "Derivatives")
-    .replace("베이스", "Base")
-    .replace("계열", "Family")
-    .replace("업스트림", "Upstream")
-    .replace("수동", "Manual")
-    .replace("환경변수", "env vars")
-    .replace("에서 선언적 설정", "declarative config")
-    .replace("연동", "integration")
-    .replace("해제", "unlock")
-    .replace("등", "etc.");
+    .replaceAll("(기본 권장)", "(Recommended Default)")
+    .replaceAll("(기본 에디션)", "(Default Edition)")
+    .replaceAll("(기본)", "(Default)")
+    .replaceAll("(단일 에디션)", "(Single Edition)")
+    .replaceAll("(단일)", "(Single)")
+    .replaceAll("(직접 구성)", "(Manual Setup)")
+    .replaceAll("(사전 구성 많음)", "(Rich Pre-config)")
+    .replaceAll("(사전 구성)", "(Pre-configured)")
+    .replaceAll("(별도 항목 참조)", "(See dedicated entry)")
+    .replaceAll("(온라인 선택)", "(Online Installer)")
+    .replaceAll("(온라인 인스톨러)", "(Online Installer)")
+    .replaceAll("(신규 하드웨어 커널)", "(HWE Kernel)")
+    .replaceAll("(최신 하드웨어)", "(Latest Hardware)")
+    .replaceAll("(COSMIC 곧 전환)", "(COSMIC upcoming)")
+    .replaceAll("(동일)", "(Same as GNOME)")
+    .replaceAll("(레이아웃 선택 가능)", "(Layout options)")
+    .replaceAll("(서버/헤드리스)", "(Server/Headless)")
+    .replaceAll("(경량 WM)", "(Lightweight WM)")
+    .replaceAll("(CrunchBang 후속)", "(CrunchBang Successor)")
+    .replaceAll("(불변 GNOME)", "(Immutable GNOME)")
+    .replaceAll("(불변 Debian)", "(Immutable Debian)")
+    .replaceAll("(rpm-ostree 불변 OS)", "(rpm-ostree Immutable OS)")
+    .replaceAll("(ABRoot 불변 OS)", "(ABRoot Immutable OS)")
+    .replaceAll("(불변 OS)", "(Immutable OS)")
+    .replaceAll("(NixOS 기반 · Cinnamon)", "(NixOS-based · Cinnamon)")
+    .replaceAll("(NixOS 기반 게이밍)", "(NixOS-based Gaming)")
+    .replaceAll("(함수형, 설정 파일 기반)", "(Functional, Declarative)")
+    .replaceAll("(GNU 함수형)", "(GNU Functional)")
+    .replaceAll("(소스 기반)", "(Source-based)")
+    .replaceAll("(Portage 기반)", "(Portage-based)")
+    .replaceAll("(KDE/Qt 전용)", "(KDE/Qt only)")
+    .replaceAll("(Non-systemd / SysVinit 지원)", "(Non-systemd / SysVinit supported)")
+    .replaceAll("(Non-systemd 포함)", "(incl. Non-systemd)")
+    .replaceAll("(Bluefin 기반)", "(Bluefin-based)")
+    .replaceAll("(Alma 기반 데스크톱)", "(Alma-based Desktop)")
+    .replaceAll("(Alpine 기반)", "(Alpine-based)")
+    .replaceAll("(apk 기반)", "(apk-based)")
+    .replaceAll("(Rust 기반 대안 입력기)", "(Rust Alternative IME)")
+    .replaceAll("kime (Rust 기반 경량 입력기 — Wayland/Qt6 일부 미지원)", "kime (Lightweight Rust IME — partial Wayland/Qt6 support)")
+    .replaceAll("fcitx5-hangul (표준 범용 한글 입력기)", "fcitx5-hangul (Standard Universal IME)")
+    .replaceAll("크로스 배포판 표준 한글 입력기", "Cross-distro Standard Korean IME")
+    .replaceAll("ibus-hangul (GNOME 친화 대안 입력기)", "ibus-hangul (GNOME-friendly Alternative IME)")
+    .replaceAll("GNOME 네이티브 통합 / 대안 입력기", "GNOME-native Integration / Alternative IME")
+    .replaceAll("kime (Rust 기반 경량 입력기)", "kime (Lightweight Rust IME)")
+    .replaceAll("Wayland 네이티브 대안 입력기", "Wayland-native Alternative IME")
+    .replaceAll("소스 빌드(EL)", "Source Build (EL)")
+    .replaceAll("(소스 빌드)", "(Source Build)")
+    .replaceAll("Ubuntu/Debian 주요 파생", "Ubuntu/Debian Derivatives")
+    .replaceAll("Ubuntu / Debian 주요 파생", "Ubuntu / Debian Derivatives")
+    .replaceAll("보안 데비안", "Security Debian")
+    .replaceAll("온라인 인스톨러", "Online Installer")
+    .replaceAll("사전 구성 많음", "Rich Pre-config")
+    .replaceAll("기반 모든 파생 OS", "based Derivative OSes")
+    .replaceAll("기반 모든 파생", "based Derivatives")
+    .replaceAll("모든 파생", "All Derivatives")
+    .replaceAll("기타 Debian / Ubuntu 파생", "Other Debian / Ubuntu Derivatives")
+    .replaceAll("기타 Arch Linux 파생", "Other Arch Linux Derivatives")
+    .replaceAll("기타 Fedora / RPM 파생", "Other Fedora / RPM Derivatives")
+    .replaceAll("기타 openSUSE 파생", "Other openSUSE Derivatives")
+    .replaceAll("기타 Debian / Ubuntu 계열", "Other Debian / Ubuntu Family")
+    .replaceAll("기타 Arch Linux 계열", "Other Arch Linux Family")
+    .replaceAll("기타 Fedora / RPM 계열", "Other Fedora / RPM Family")
+    .replaceAll("기타 openSUSE 계열", "Other openSUSE Family")
+    .replaceAll("기타 WM", "Other WM")
+    .replaceAll("기타 Spin", "Other Spins")
+    .replaceAll("/ 기타", "/ Other")
+    .replaceAll("기타 ", "Other ")
+    .replaceAll("및 RPM ", "& RPM ")
+    .replaceAll("파생", "Derivatives")
+    .replaceAll("기반", "based")
+    .replaceAll("베이스", "Base")
+    .replaceAll("계열", "Family")
+    .replaceAll("업스트림", "Upstream")
+    .replaceAll("수동", "Manual")
+    .replaceAll("환경변수", "env vars")
+    .replaceAll("에서 선언적 설정", "declarative config")
+    .replaceAll("연동", "integration")
+    .replaceAll("해제", "unlock")
+    .replaceAll("등", "etc.");
 }
 
 function detectInitialLang() {
@@ -297,8 +322,6 @@ function applyTranslations() {
   const heroTitleEl = document.getElementById("heroTitle");
   heroTitleEl.textContent = t.heroTitle;
   heroTitleEl.title = t.heroTitleTooltip;
-  const heroSubtitleEl = document.getElementById("heroSubtitle");
-  if (heroSubtitleEl) heroSubtitleEl.textContent = t.heroSubtitle;
   document.getElementById("step0Title").textContent = t.step0Title;
   document.getElementById("step0Desc").innerHTML = t.step0Desc;
   document.getElementById("btnCopyAutoOneliner").textContent = t.btnCopyAutoOneliner;
@@ -340,13 +363,8 @@ function applyTranslations() {
   document.getElementById("step3Title").textContent = t.step3Title;
   const verifyBlock = document.getElementById("verifyCodeBlock");
   if (verifyBlock) {
-    let imType = "fcitx5";
-    if (currentDistro) {
-      const dKey = distroSelect ? distroSelect.value : "";
-      const tf = typeof getTemplateFamily === "function" ? getTemplateFamily(dKey) : "";
-      if (tf === "rhel-family" || tf === "ibus" || dKey === "ibus") imType = "ibus";
-      else if (dKey === "kime") imType = "kime";
-    }
+    const dKey = currentDistro && distroSelect ? distroSelect.value : "";
+    const imType = resolveImType(dKey, currentEdition);
     verifyBlock.textContent = t.verifyCode[imType] || t.verifyCode.fcitx5;
   }
   const tipTitle = document.getElementById("altKeyTipTitle");
@@ -362,8 +380,6 @@ function applyTranslations() {
   if (legB) legB.textContent = currentLang === "en" ? "Standard reliable" : "표준 신뢰 단계";
   const legE = document.getElementById("legendExpDesc");
   if (legE) legE.textContent = currentLang === "en" ? "Manual setup / special" : "수동 설정/특수 환경";
-  const legC = document.getElementById("legendCommDesc");
-  if (legC) legC.textContent = currentLang === "en" ? "Dedicated section" : "별도 전용 항목";
   const legImeBadge = document.getElementById("legendImeBadge");
   if (legImeBadge) legImeBadge.textContent = t.legendImeBadge;
   const legImeDesc = document.getElementById("legendImeDesc");
@@ -443,10 +459,12 @@ function setLang(lang, persist = true) {
   applyTranslations();
 }
 
+let toastTimer = null;
 function showToast(msg, type = "success") {
   toast.textContent = msg;
   toast.className = `toast ${type} show`;
-  setTimeout(() => toast.classList.remove("show"), 3000);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 3000);
 }
 
 function onDistroChange() {
@@ -524,6 +542,15 @@ function selectEdition(edKey) {
   updateSelectionUi();
 }
 
+function resolveImType(distroKey, editionKey) {
+  if (!distroKey) return "fcitx5";
+  if (distroKey === "mx" && editionKey === "antix") return "ibus";
+  if (distroKey === "kime") return "kime";
+  const tf = typeof getTemplateFamily === "function" ? getTemplateFamily(distroKey) : "";
+  if (tf === "rhel-family" || tf === "ibus" || distroKey === "ibus") return "ibus";
+  return "fcitx5";
+}
+
 function generateScript() {
   if (!currentDistro || !currentEdition) return;
   const t = I18N[currentLang];
@@ -558,11 +585,10 @@ function generateScript() {
   const badgeClassMap = {
     verified: "badge-verified",
     beta: "badge-beta",
-    experimental: "badge-experimental",
-    community: "badge-community"
+    experimental: "badge-experimental"
   };
-  const badgeCls = badgeClassMap[ed.status] || "badge-verified";
-  const badgeText = t.badges[ed.status] || t.badges.verified;
+  const badgeCls = badgeClassMap[ed.status] || "badge-experimental";
+  const badgeText = t.badges[ed.status] || t.badges.unknown;
   badgesEl.innerHTML = `<span class="badge ${badgeCls}">${badgeText}</span>`;
 
   // 배포판/에디션별 안내 문구
@@ -595,12 +621,12 @@ function generateScript() {
     if (onelinerLabel) onelinerLabel.textContent = t.nixOnelinerLabel;
     oneliner.textContent = t.nixOnelinerBody(rawUrl, scriptFileName);
     localRunHint.innerHTML = t.nixHint;
-  } else if (distroKey === "alpine" || (distroKey === "ibus" && editionKey === "alpine")) {
+  } else if (distroKey === "alpine" || (distroKey === "ibus" && currentEdition === "alpine")) {
     if (onelinerLabel) onelinerLabel.textContent = t.shOnelinerLabel;
     oneliner.textContent = `wget -qO- ${rawUrl} | doas sh`;
     localRunHint.innerHTML = t.alpineHint(rawUrl, scriptFileName, distroKey === "alpine");
   } else {
-    const shellCmd = distroKey === "alpine" ? "sh" : "bash";
+    const shellCmd = "bash";
     if (onelinerLabel) onelinerLabel.textContent = t.shOnelinerLabel;
     oneliner.textContent = `curl -sL ${rawUrl} | sudo ${shellCmd}`;
     localRunHint.innerHTML = t.shHint(shellCmd, scriptFileName);
@@ -609,7 +635,7 @@ function generateScript() {
   // 3단계 검증 코드 맞춤형 업데이트
   const verifyBlock = document.getElementById("verifyCodeBlock");
   if (verifyBlock) {
-    const imType = (templateFamily === "rhel-family" || templateFamily === "ibus" || distroKey === "ibus") ? "ibus" : (distroKey === "kime" ? "kime" : "fcitx5");
+    const imType = resolveImType(distroKey, currentEdition);
     verifyBlock.textContent = t.verifyCode[imType] || t.verifyCode.fcitx5;
   }
 
@@ -617,12 +643,44 @@ function generateScript() {
   verifyCard.style.display = "block";
 }
 
+function fallbackCopyText(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.top = "-9999px";
+  ta.style.left = "-9999px";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function copyTextToClipboard(text, successMsg, failMsg) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    navigator.clipboard.writeText(text).then(() => {
+      showToast(successMsg);
+    }).catch(() => {
+      if (fallbackCopyText(text)) showToast(successMsg);
+      else showToast(failMsg, "error");
+    });
+  } else if (fallbackCopyText(text)) {
+    showToast(successMsg);
+  } else {
+    showToast(failMsg, "error");
+  }
+}
+
 function copyAutoOneliner() {
   const t = I18N[currentLang];
   const cmd = document.getElementById("autoOneliner").textContent;
-  navigator.clipboard.writeText(cmd).then(() => {
-    showToast(t.toastAutoCopied);
-  }).catch(() => showToast(t.toastCopyFail, "error"));
+  copyTextToClipboard(cmd, t.toastAutoCopied, t.toastCopyFail);
 }
 
 function downloadAutoInstaller() {
@@ -650,16 +708,12 @@ function downloadAutoInstaller() {
 
 function copyOneliner() {
   const t = I18N[currentLang];
-  navigator.clipboard.writeText(oneliner.textContent).then(() => {
-    showToast(t.toastOnelinerCopied);
-  }).catch(() => showToast(t.toastCopyFail, "error"));
+  copyTextToClipboard(oneliner.textContent, t.toastOnelinerCopied, t.toastCopyFail);
 }
 
 function copyScript() {
   const t = I18N[currentLang];
-  navigator.clipboard.writeText(scriptContent.textContent).then(() => {
-    showToast(t.toastScriptCopied);
-  }).catch(() => showToast(t.toastCopyFail, "error"));
+  copyTextToClipboard(scriptContent.textContent, t.toastScriptCopied, t.toastCopyFail);
 }
 
 function expandSearchQuery(raw) {
@@ -692,33 +746,59 @@ function runDistroSearch(autoSelectFirst = false) {
 
   clearBtn.style.display = "inline-block";
   const terms = expandSearchQuery(raw);
+  const fullQuery = terms.join(" ");
   const matches = [];
 
   for (const [distroKey, distro] of Object.entries(DISTRO_DATA)) {
+    const dKeyLower = distroKey.toLowerCase();
+    const dNameLower = distro.name.toLowerCase();
+    const dBaseLower = distro.base.toLowerCase();
+    const dPkgLower = distro.pkgMgr.toLowerCase();
+
     for (const [edKey, ed] of Object.entries(distro.editions)) {
       const scriptId = getScriptId(distroKey, edKey);
+      const edKeyLower = edKey.toLowerCase();
+      const edLabelLower = `${ed.label} ${tLabel(ed.label)}`.toLowerCase();
+      const scriptLower = scriptId.toLowerCase();
       const haystack = [
-        distroKey,
-        distro.name,
-        distro.base,
-        distro.pkgMgr,
-        edKey,
-        ed.label,
-        tLabel(ed.label),
-        scriptId
-      ].join(" ").toLowerCase();
+        dKeyLower,
+        dNameLower,
+        dBaseLower,
+        dPkgLower,
+        edKeyLower,
+        edLabelLower,
+        scriptLower
+      ].join(" ");
 
       if (terms.every(term => haystack.includes(term))) {
+        let score = 0;
+        if (dKeyLower === fullQuery || scriptLower === fullQuery) score += 1000;
+        if (dNameLower === fullQuery || edKeyLower === fullQuery) score += 800;
+        for (const term of terms) {
+          const matchedDistroExact = dKeyLower === term || dNameLower === term;
+          if (dKeyLower === term || scriptLower === term) score += 600;
+          else if (dKeyLower.startsWith(term)) score += 500;
+          else if (dKeyLower.includes(term)) score += 300;
+          if (dNameLower.startsWith(term)) score += 250;
+          else if (dNameLower.includes(term)) score += 150;
+          if ((!matchedDistroExact || edKeyLower === term) && (edKeyLower.includes(term) || edLabelLower.includes(term))) score += 100;
+          if (!matchedDistroExact && scriptLower.includes(term)) score += 80;
+          if (dBaseLower.includes(term) || dPkgLower.includes(term)) score += 10;
+        }
+        if (edKey === distro.defaultEdition) score += 50;
+
         matches.push({
           distroKey,
           editionKey: edKey,
           distroName: distro.name,
           editionLabel: ed.label,
-          scriptId
+          scriptId,
+          score
         });
       }
     }
   }
+  matches.sort((a, b) => b.score - a.score);
 
   // 201위~552위 파생 & 미지원 배포판 검색
   const fallbackMatches = [];
@@ -838,12 +918,19 @@ function runDistroSearch(autoSelectFirst = false) {
   const genericList = document.createElement("div");
   genericList.className = "search-list";
 
-  const genericItems = [
-    { label: "Debian / Ubuntu 파생", distro: "generic-debian", ed: "gnome" },
-    { label: "Arch Linux 파생", distro: "generic-arch", ed: "kde" },
-    { label: "Fedora / RPM 파생", distro: "generic-fedora", ed: "workstation" },
-    { label: "openSUSE 파생", distro: "generic-opensuse", ed: "kde" }
-  ];
+  const genericItems = currentLang === "en"
+    ? [
+        { label: "Debian / Ubuntu Derivatives", distro: "generic-debian", ed: "gnome" },
+        { label: "Arch Linux Derivatives", distro: "generic-arch", ed: "kde" },
+        { label: "Fedora / RPM Derivatives", distro: "generic-fedora", ed: "workstation" },
+        { label: "openSUSE Derivatives", distro: "generic-opensuse", ed: "kde" }
+      ]
+    : [
+        { label: "Debian / Ubuntu 파생", distro: "generic-debian", ed: "gnome" },
+        { label: "Arch Linux 파생", distro: "generic-arch", ed: "kde" },
+        { label: "Fedora / RPM 파생", distro: "generic-fedora", ed: "workstation" },
+        { label: "openSUSE 파생", distro: "generic-opensuse", ed: "kde" }
+      ];
 
   for (const gi of genericItems) {
     const btn = document.createElement("button");
@@ -939,9 +1026,8 @@ function renderSupportMatrix() {
             <span class="badge ${({
               verified: "badge-verified",
               beta: "badge-beta",
-              experimental: "badge-experimental",
-              community: "badge-community"
-            })[e.status]}" style="font-size:0.7rem; cursor:pointer;" onclick="pickDistroEdition('${key}', '${ek}')" title="${t.matrixBadgeTitle}">${tLabel(e.label)}</span>
+              experimental: "badge-experimental"
+            })[e.status] || "badge-experimental"}" style="font-size:0.7rem; cursor:pointer;" onclick="pickDistroEdition('${key}', '${ek}')" title="${t.matrixBadgeTitle}">${tLabel(e.label)}</span>
           `).join("")}
         </div>
         <div style="margin-top:0.5rem; font-size:0.75rem; color:var(--muted);">

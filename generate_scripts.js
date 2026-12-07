@@ -14,7 +14,6 @@ function loadGeneratorCore() {
   const data = require("./js/data.js");
   const templates = require("./js/templates.js");
   return {
-    GITHUB_REPO: data.GITHUB_REPO,
     DISTRO_DATA: data.DISTRO_DATA,
     SCRIPT_TEMPLATES: templates.SCRIPT_TEMPLATES,
     getScriptId: data.getScriptId,
@@ -58,7 +57,10 @@ function main() {
 
   for (const [distroKey, distro] of Object.entries(DISTRO_DATA)) {
     const family = getTemplateFamily(distroKey);
-    const templateFn = SCRIPT_TEMPLATES[family] || SCRIPT_TEMPLATES["debian-family"];
+    const templateFn = SCRIPT_TEMPLATES[family];
+    if (!templateFn) {
+      throw new Error(`Missing template for family "${family}" (distro "${distroKey}")`);
+    }
     const ext = distroKey === "nixos" ? "nix" : "sh";
 
     for (const [editionKey, edition] of Object.entries(distro.editions)) {
@@ -78,7 +80,10 @@ function main() {
       }).replace(/\r\n/g, "\n");
 
       const relPath = path.relative(ROOT_DIR, outPath).replace(/\\/g, "/");
-      const isUpdate = generatedFiles.has(relPath);
+      if (generatedFiles.has(relPath)) {
+        const prev = generatedFiles.get(relPath);
+        throw new Error(`Duplicate output path "${relPath}" (${prev.distroKey}.${prev.editionKey} vs ${distroKey}.${editionKey})`);
+      }
 
       fs.writeFileSync(outPath, content, "utf8");
       if (ext === "sh") {
@@ -90,13 +95,35 @@ function main() {
       }
 
       generatedFiles.set(relPath, { distroKey, editionKey, family });
-      if (!isUpdate) {
-        familyCounts.set(family, (familyCounts.get(family) || 0) + 1);
-      }
+      familyCounts.set(family, (familyCounts.get(family) || 0) + 1);
     }
   }
 
+  let removedCount = 0;
+  function cleanupStale(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        cleanupStale(fullPath);
+        if (fs.readdirSync(fullPath).length === 0) {
+          fs.rmdirSync(fullPath);
+        }
+      } else {
+        const relPath = path.relative(ROOT_DIR, fullPath).replace(/\\/g, "/");
+        if (!generatedFiles.has(relPath)) {
+          fs.unlinkSync(fullPath);
+          removedCount++;
+        }
+      }
+    }
+  }
+  cleanupStale(SCRIPTS_DIR);
+
   console.log(`✅ 총 ${generatedFiles.size}개 스크립트 파일 생성 완료 (${SCRIPTS_DIR})`);
+  if (removedCount > 0) {
+    console.log(`🧹 미사용/구버전 스크립트 ${removedCount}개 정리 완료`);
+  }
   for (const [family, count] of familyCounts.entries()) {
     console.log(`   - ${family}: ${count}개`);
   }

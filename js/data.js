@@ -10,11 +10,10 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      cinnamon: { label: "Cinnamon (기본)", status: "verified", script: "mint-cinnamon" },
-      xfce: { label: "Xfce", status: "verified", script: "mint-xfce" },
-      mate: { label: "MATE", status: "verified", script: "mint-mate" },
-      lmde: { label: "LMDE (Debian 베이스)", status: "verified", script: "lmde" },
-      edge: { label: "Edge (신규 하드웨어 커널)", status: "beta", script: "mint-cinnamon" }
+      cinnamon: { label: "Cinnamon (기본)", status: "verified" },
+      xfce: { label: "Xfce", status: "verified" },
+      mate: { label: "MATE", status: "verified" },
+      edge: { label: "Edge (신규 하드웨어 커널)", status: "beta" }
     },
     defaultEdition: "cinnamon"
   },
@@ -24,7 +23,7 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      cinnamon: { label: "Cinnamon (단일 에디션)", status: "verified", script: "lmde" }
+      cinnamon: { label: "Cinnamon (단일 에디션)", status: "verified" }
     },
     defaultEdition: "cinnamon"
   },
@@ -34,16 +33,16 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      gnome: { label: "GNOME (기본)", status: "verified", script: "ubuntu-gnome" },
-      kde: { label: "Kubuntu (KDE Plasma)", status: "verified", script: "ubuntu-kde" },
-      xfce: { label: "Xubuntu (Xfce)", status: "verified", script: "ubuntu-xfce" },
-      mate: { label: "Ubuntu MATE", status: "verified", script: "ubuntu-mate" },
-      budgie: { label: "Ubuntu Budgie", status: "beta", script: "ubuntu-gnome" },
-      cinnamon: { label: "Ubuntu Cinnamon", status: "beta", script: "ubuntu-gnome" },
-      lxqt: { label: "Lubuntu (LXQt)", status: "beta", script: "ubuntu-gnome" },
-      studio: { label: "Ubuntu Studio", status: "beta", script: "ubuntu-kde" },
-      sway: { label: "Ubuntu Sway", status: "beta", script: "ubuntu-sway" },
-      unity: { label: "Ubuntu Unity", status: "beta", script: "ubuntu-unity" }
+      gnome: { label: "GNOME (기본)", status: "verified" },
+      kde: { label: "Kubuntu (KDE Plasma)", status: "verified" },
+      xfce: { label: "Xubuntu (Xfce)", status: "verified" },
+      mate: { label: "Ubuntu MATE", status: "verified" },
+      budgie: { label: "Ubuntu Budgie", status: "beta" },
+      cinnamon: { label: "Ubuntu Cinnamon", status: "beta" },
+      lxqt: { label: "Lubuntu (LXQt)", status: "beta" },
+      studio: { label: "Ubuntu Studio", status: "beta" },
+      sway: { label: "Ubuntu Sway", status: "beta" },
+      unity: { label: "Ubuntu Unity", status: "beta" }
     },
     defaultEdition: "gnome"
   },
@@ -53,12 +52,12 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      gnome: { label: "GNOME (기본)", status: "verified", script: "debian-gnome" },
-      kde: { label: "KDE Plasma", status: "verified", script: "debian-kde" },
-      xfce: { label: "Xfce", status: "verified", script: "debian-xfce" },
-      mate: { label: "MATE", status: "verified", script: "debian-mate" },
-      cinnamon: { label: "Cinnamon", status: "beta", script: "debian-gnome" },
-      lxqt: { label: "LXQt", status: "beta", script: "debian-gnome" }
+      gnome: { label: "GNOME (기본)", status: "verified" },
+      kde: { label: "KDE Plasma", status: "verified" },
+      xfce: { label: "Xfce", status: "verified" },
+      mate: { label: "MATE", status: "verified" },
+      cinnamon: { label: "Cinnamon", status: "beta" },
+      lxqt: { label: "LXQt", status: "beta" }
     },
     defaultEdition: "gnome"
   },
@@ -68,20 +67,20 @@ const DISTRO_DATA = {
     pkgMgr: "dnf",
     imConfig: "alternatives + imsettings",
     editions: {
-      kde: { label: "KDE Plasma (기본 권장)", status: "verified", script: "fedora-kde" },
-      gnome: { label: "GNOME (Workstation)", status: "verified", script: "fedora-gnome" },
-      xfce: { label: "Xfce Spin", status: "beta", script: "fedora-gnome" },
-      mate: { label: "MATE Spin", status: "beta", script: "fedora-gnome" },
-      cinnamon: { label: "Cinnamon Spin", status: "beta", script: "fedora-gnome" },
-      lxqt: { label: "LXQt Spin", status: "beta", script: "fedora-gnome" },
-      i3: { label: "i3 Spin", status: "experimental", script: "fedora-gnome" },
-      sway: { label: "Sway Spin", status: "experimental", script: "fedora-gnome" },
-      nobara: { label: "Nobara Linux", status: "verified", script: "fedora-nobara" },
-      ultramarine: { label: "Ultramarine Linux", status: "verified", script: "fedora-ultramarine" },
-      rakuos: { label: "RakuOS", status: "beta", script: "fedora-rakuos" },
-      qubes: { label: "Qubes OS (Fedora TemplateVM)", status: "beta", script: "fedora-qubes" },
-      capivaraos: { label: "CapivaraOS", status: "beta", script: "fedora-capivaraos" },
-      ludora: { label: "Ludora", status: "beta", script: "fedora-ludora" }
+      kde: { label: "KDE Plasma (기본 권장)", status: "verified" },
+      gnome: { label: "GNOME (Workstation)", status: "verified" },
+      xfce: { label: "Xfce Spin", status: "beta" },
+      mate: { label: "MATE Spin", status: "beta" },
+      cinnamon: { label: "Cinnamon Spin", status: "beta" },
+      lxqt: { label: "LXQt Spin", status: "beta" },
+      i3: { label: "i3 Spin", status: "experimental" },
+      sway: { label: "Sway Spin", status: "experimental" },
+      nobara: { label: "Nobara Linux", status: "verified" },
+      ultramarine: { label: "Ultramarine Linux", status: "verified" },
+      rakuos: { label: "RakuOS", status: "beta" },
+      qubes: { label: "Qubes OS (Fedora TemplateVM)", status: "beta" },
+      capivaraos: { label: "CapivaraOS", status: "beta" },
+      ludora: { label: "Ludora", status: "beta" }
     },
     defaultEdition: "kde"
   },
@@ -91,24 +90,24 @@ const DISTRO_DATA = {
     pkgMgr: "pacman",
     imConfig: "수동 (환경변수 + autostart)",
     editions: {
-      base: { label: "베이스 (직접 구성)", status: "verified", script: "arch-base" },
-      endeavour: { label: "EndeavourOS (사전 구성)", status: "verified", script: "arch-endeavour" },
-      manjaro: { label: "Manjaro (별도 항목 참조)", status: "beta", script: "arch-manjaro" },
-      garuda: { label: "Garuda Linux (별도 항목 참조)", status: "beta", script: "arch-garuda" },
-      cachyos: { label: "CachyOS", status: "beta", script: "arch-base" },
-      omarchy: { label: "Omarchy", status: "beta", script: "arch-omarchy" },
-      artix: { label: "Artix Linux", status: "beta", script: "arch-artix" },
-      biglinux: { label: "BigLinux", status: "beta", script: "arch-biglinux" },
-      pearos: { label: "pearOS", status: "beta", script: "arch-pearos" },
-      bluestar: { label: "Bluestar Linux", status: "beta", script: "arch-bluestar" },
-      ml4w: { label: "ML4W (Hyprland)", status: "beta", script: "arch-ml4w" },
-      archcraft: { label: "Archcraft", status: "beta", script: "arch-archcraft" },
-      tromjaro: { label: "TROMjaro", status: "beta", script: "arch-tromjaro" },
-      blendos: { label: "blendOS", status: "experimental", script: "arch-blendos" },
-      prismlinux: { label: "PrismLinux", status: "beta", script: "arch-prismlinux" },
-      kiro: { label: "Kiro", status: "beta", script: "arch-kiro" },
-      stratos: { label: "StratOS", status: "beta", script: "arch-stratos" },
-      ezarcher: { label: "Ezarcher", status: "beta", script: "arch-ezarcher" }
+      base: { label: "베이스 (직접 구성)", status: "verified" },
+      endeavour: { label: "EndeavourOS (사전 구성)", status: "verified" },
+      manjaro: { label: "Manjaro (별도 항목 참조)", status: "beta" },
+      garuda: { label: "Garuda Linux (별도 항목 참조)", status: "beta" },
+      cachyos: { label: "CachyOS", status: "beta" },
+      omarchy: { label: "Omarchy", status: "beta" },
+      artix: { label: "Artix Linux", status: "beta" },
+      biglinux: { label: "BigLinux", status: "beta" },
+      pearos: { label: "pearOS", status: "beta" },
+      bluestar: { label: "Bluestar Linux", status: "beta" },
+      ml4w: { label: "ML4W (Hyprland)", status: "beta" },
+      archcraft: { label: "Archcraft", status: "beta" },
+      tromjaro: { label: "TROMjaro", status: "beta" },
+      blendos: { label: "blendOS", status: "experimental" },
+      prismlinux: { label: "PrismLinux", status: "beta" },
+      kiro: { label: "Kiro", status: "beta" },
+      stratos: { label: "StratOS", status: "beta" },
+      ezarcher: { label: "Ezarcher", status: "beta" }
     },
     defaultEdition: "base"
   },
@@ -118,13 +117,13 @@ const DISTRO_DATA = {
     pkgMgr: "pacman",
     imConfig: "수동 (Manjaro Settings Manager 연동)",
     editions: {
-      kde: { label: "KDE Plasma (기본)", status: "verified", script: "manjaro-kde" },
-      gnome: { label: "GNOME", status: "verified", script: "manjaro-gnome" },
-      xfce: { label: "Xfce", status: "verified", script: "manjaro-xfce" },
-      cinnamon: { label: "Cinnamon", status: "beta", script: "manjaro-gnome" },
-      mate: { label: "MATE", status: "beta", script: "manjaro-gnome" },
-      i3: { label: "i3WM", status: "experimental", script: "manjaro-base" },
-      sway: { label: "Sway", status: "experimental", script: "manjaro-base" }
+      kde: { label: "KDE Plasma (기본)", status: "verified" },
+      gnome: { label: "GNOME", status: "verified" },
+      xfce: { label: "Xfce", status: "verified" },
+      cinnamon: { label: "Cinnamon", status: "beta" },
+      mate: { label: "MATE", status: "beta" },
+      i3: { label: "i3WM", status: "experimental" },
+      sway: { label: "Sway", status: "experimental" }
     },
     defaultEdition: "kde"
   },
@@ -134,13 +133,13 @@ const DISTRO_DATA = {
     pkgMgr: "zypper",
     imConfig: "YaST / alternatives",
     editions: {
-      tumbleweed_kde: { label: "Tumbleweed KDE Plasma", status: "verified", script: "opensuse-tumbleweed-kde" },
-      tumbleweed_gnome: { label: "Tumbleweed GNOME", status: "verified", script: "opensuse-tumbleweed-gnome" },
-      leap_kde: { label: "Leap 15.5+ KDE Plasma", status: "verified", script: "opensuse-leap-kde" },
-      leap_gnome: { label: "Leap 15.5+ GNOME", status: "verified", script: "opensuse-leap-gnome" },
-      microos: { label: "MicroOS (Transactional)", status: "experimental", script: "opensuse-microos" },
-      slowroll: { label: "Slowroll", status: "beta", script: "opensuse-tumbleweed-kde" },
-      aeon: { label: "Aeon (불변 GNOME)", status: "beta", script: "opensuse-aeon" }
+      tumbleweed_kde: { label: "Tumbleweed KDE Plasma", status: "verified" },
+      tumbleweed_gnome: { label: "Tumbleweed GNOME", status: "verified" },
+      leap_kde: { label: "Leap 15.5+ KDE Plasma", status: "verified" },
+      leap_gnome: { label: "Leap 15.5+ GNOME", status: "verified" },
+      microos: { label: "MicroOS (Transactional)", status: "experimental" },
+      slowroll: { label: "Slowroll", status: "beta" },
+      aeon: { label: "Aeon (불변 GNOME)", status: "beta" }
     },
     defaultEdition: "tumbleweed_kde"
   },
@@ -150,8 +149,8 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      gnome: { label: "GNOME (COSMIC 곧 전환)", status: "verified", script: "pop-gnome" },
-      nvidia: { label: "NVIDIA ISO (동일)", status: "verified", script: "pop-gnome" }
+      gnome: { label: "GNOME (COSMIC 곧 전환)", status: "verified" },
+      nvidia: { label: "NVIDIA ISO (동일)", status: "verified" }
     },
     defaultEdition: "gnome"
   },
@@ -161,7 +160,7 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      pantheon: { label: "Pantheon (단일)", status: "verified", script: "elementary-pantheon" }
+      pantheon: { label: "Pantheon (단일)", status: "verified" }
     },
     defaultEdition: "pantheon"
   },
@@ -171,10 +170,10 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      core: { label: "Core (GNOME)", status: "verified", script: "zorin-core" },
-      pro: { label: "Pro (레이아웃 선택 가능)", status: "verified", script: "zorin-core" },
-      lite: { label: "Lite (Xfce)", status: "verified", script: "zorin-lite" },
-      education: { label: "Education", status: "beta", script: "zorin-core" }
+      core: { label: "Core (GNOME)", status: "verified" },
+      pro: { label: "Pro (레이아웃 선택 가능)", status: "verified" },
+      lite: { label: "Lite (Xfce)", status: "verified" },
+      education: { label: "Education", status: "beta" }
     },
     defaultEdition: "core"
   },
@@ -184,9 +183,9 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      user: { label: "User Edition (기본)", status: "verified", script: "kde-neon-user" },
-      testing: { label: "Testing", status: "beta", script: "kde-neon-user" },
-      unstable: { label: "Unstable", status: "experimental", script: "kde-neon-user" }
+      user: { label: "User Edition (기본)", status: "verified" },
+      testing: { label: "Testing", status: "beta" },
+      unstable: { label: "Unstable", status: "experimental" }
     },
     defaultEdition: "user"
   },
@@ -196,12 +195,12 @@ const DISTRO_DATA = {
     pkgMgr: "pacman",
     imConfig: "수동",
     editions: {
-      kde: { label: "KDE Plasma (온라인 선택)", status: "verified", script: "endeavour-kde" },
-      gnome: { label: "GNOME", status: "verified", script: "endeavour-gnome" },
-      xfce: { label: "Xfce", status: "verified", script: "endeavour-xfce" },
-      i3wm: { label: "i3WM", status: "beta", script: "endeavour-base" },
-      sway: { label: "Sway", status: "beta", script: "endeavour-base" },
-      bspwm: { label: "BSPWM", status: "experimental", script: "endeavour-base" }
+      kde: { label: "KDE Plasma (온라인 선택)", status: "verified" },
+      gnome: { label: "GNOME", status: "verified" },
+      xfce: { label: "Xfce", status: "verified" },
+      i3wm: { label: "i3WM", status: "beta" },
+      sway: { label: "Sway", status: "beta" },
+      bspwm: { label: "BSPWM", status: "experimental" }
     },
     defaultEdition: "kde"
   },
@@ -211,12 +210,12 @@ const DISTRO_DATA = {
     pkgMgr: "pacman",
     imConfig: "Garuda Assistant 연동",
     editions: {
-      kde: { label: "KDE Plasma 'Dragonized' (기본)", status: "verified", script: "garuda-kde" },
-      gnome: { label: "GNOME", status: "verified", script: "garuda-gnome" },
-      xfce: { label: "Xfce", status: "verified", script: "garuda-xfce" },
-      wayfire: { label: "Wayfire", status: "beta", script: "garuda-base" },
-      hyprland: { label: "Hyprland", status: "beta", script: "garuda-base" },
-      qtile: { label: "Qtile", status: "experimental", script: "garuda-base" }
+      kde: { label: "KDE Plasma 'Dragonized' (기본)", status: "verified" },
+      gnome: { label: "GNOME", status: "verified" },
+      xfce: { label: "Xfce", status: "verified" },
+      wayfire: { label: "Wayfire", status: "beta" },
+      hyprland: { label: "Hyprland", status: "beta" },
+      qtile: { label: "Qtile", status: "experimental" }
     },
     defaultEdition: "kde"
   },
@@ -226,13 +225,13 @@ const DISTRO_DATA = {
     pkgMgr: "nix (configuration.nix / flake)",
     imConfig: "configuration.nix 에서 선언적 설정",
     editions: {
-      gnome: { label: "GNOME (configuration.nix)", status: "verified", script: "nixos-gnome" },
-      kde: { label: "KDE Plasma", status: "verified", script: "nixos-kde" },
-      hyprland: { label: "Hyprland", status: "beta", script: "nixos-hyprland" },
-      sway: { label: "Sway", status: "beta", script: "nixos-sway" },
-      minimal: { label: "Minimal (서버/헤드리스)", status: "experimental", script: "nixos-minimal" },
-      glf: { label: "GLF OS (NixOS 기반 게이밍)", status: "beta", script: "nixos-glf" },
-      nixbook: { label: "Nixbook (NixOS 기반 · Cinnamon)", status: "beta", script: "nixos-nixbook" }
+      gnome: { label: "GNOME (configuration.nix)", status: "verified" },
+      kde: { label: "KDE Plasma", status: "verified" },
+      hyprland: { label: "Hyprland", status: "beta" },
+      sway: { label: "Sway", status: "beta" },
+      minimal: { label: "Minimal (서버/헤드리스)", status: "experimental" },
+      glf: { label: "GLF OS (NixOS 기반 게이밍)", status: "beta" },
+      nixbook: { label: "Nixbook (NixOS 기반 · Cinnamon)", status: "beta" }
     },
     defaultEdition: "gnome"
   },
@@ -242,22 +241,21 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config + /etc/environment + ~/.xsessionrc",
     editions: {
-      xfce: { label: "MX Linux Xfce (기본)", status: "verified", script: "mx-xfce" },
-      kde: { label: "MX Linux KDE", status: "verified", script: "mx-kde" },
-      fluxbox: { label: "MX Linux Fluxbox", status: "beta", script: "mx-fluxbox" },
+      xfce: { label: "MX Linux Xfce (기본)", status: "verified" },
+      kde: { label: "MX Linux KDE", status: "verified" },
+      fluxbox: { label: "MX Linux Fluxbox", status: "beta" },
       antix: {
         label: "antiX",
         status: "beta",
-        script: "antix",
         notice: {
           ko: "<strong>💡 antiX 안내:</strong> antiX는 non-systemd 경량 WM(<code>desktop-session</code>) 특성상 세션 D-Bus 의존성이 적은 <strong><code>ibus-hangul</code></strong>을 기본 권장합니다. 이 스크립트는 <code>ibus-hangul</code>과 GTK2/GTK3 모듈(<code>ibus-gtk</code>·<code>ibus-gtk3</code>), <code>/etc/environment</code>, <code>~/.desktop-session/startup</code> 자동시작을 함께 설정합니다.",
           en: "<strong>💡 antiX Notice:</strong> Due to antiX's non-systemd lightweight WM architecture (<code>desktop-session</code>), <strong><code>ibus-hangul</code></strong> is recommended by default for reliable startup without systemd user D-Bus. This script configures <code>ibus-hangul</code>, GTK2/GTK3 modules (<code>ibus-gtk</code>/<code>ibus-gtk3</code>), <code>/etc/environment</code>, and <code>~/.desktop-session/startup</code> autostart."
         }
       },
-      devuan: { label: "Devuan / Peppermint", status: "beta", script: "devuan" },
-      expirion: { label: "Expirion Linux", status: "beta", script: "expirion" },
-      lcos: { label: "LCOS", status: "beta", script: "lcos" },
-      superlite: { label: "Super Lite", status: "beta", script: "superlite" }
+      devuan: { label: "Devuan / Peppermint", status: "beta" },
+      expirion: { label: "Expirion Linux", status: "beta" },
+      lcos: { label: "LCOS", status: "beta" },
+      superlite: { label: "Super Lite", status: "beta" }
     },
     defaultEdition: "xfce"
   },
@@ -267,14 +265,14 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      xfce: { label: "Kali Linux Xfce (기본)", status: "verified", script: "kali-xfce" },
-      gnome: { label: "Kali Linux GNOME", status: "verified", script: "kali-gnome" },
-      kde: { label: "Kali Linux KDE", status: "verified", script: "kali-kde" },
-      parrot: { label: "Parrot OS", status: "beta", script: "parrot" },
-      kodachi: { label: "Linux Kodachi", status: "beta", script: "kodachi" },
-      gnoppix: { label: "Gnoppix", status: "beta", script: "gnoppix" },
-      osintvm: { label: "OSINT VM", status: "beta", script: "osintvm" },
-      nethydra: { label: "NetHydra", status: "beta", script: "nethydra" }
+      xfce: { label: "Kali Linux Xfce (기본)", status: "verified" },
+      gnome: { label: "Kali Linux GNOME", status: "verified" },
+      kde: { label: "Kali Linux KDE", status: "verified" },
+      parrot: { label: "Parrot OS", status: "beta" },
+      kodachi: { label: "Linux Kodachi", status: "beta" },
+      gnoppix: { label: "Gnoppix", status: "beta" },
+      osintvm: { label: "OSINT VM", status: "beta" },
+      nethydra: { label: "NetHydra", status: "beta" }
     },
     defaultEdition: "xfce"
   },
@@ -284,29 +282,28 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      tuxedo: { label: "TUXEDO OS", status: "verified", script: "tuxedo-os" },
+      tuxedo: { label: "TUXEDO OS", status: "verified" },
       q4os: {
         label: "Q4OS",
         status: "beta",
-        script: "q4os",
         notice: {
           ko: "<strong>💡 Q4OS 안내:</strong> Q4OS 기본 에디션(<strong>Trinity / TDE</strong>)은 자체 내장 입력기(<code>kxkb</code>)로 한글 입력이 바로 작동합니다. TDE 환경 특성상(<code>kxkb</code> 충돌, Qt3 호환성, XEmbed 트레이) 외부 입력기(<code>fcitx5</code>·<code>ibus</code>·<code>kime</code>) 스크립트를 적용하면 정상 동작하지 않거나 트레이가 보이지 않을 수 있습니다. <strong>Trinity(TDE) 사용자는 별도 스크립트 없이 자체 <code>kxkb</code> 사용을 권장</strong>하며, <strong>Plasma(KDE)</strong> 에디션에서만 스크립트를 사용하세요.",
           en: "<strong>💡 Q4OS Notice:</strong> The default Q4OS edition (<strong>Trinity / TDE</strong>) already works out of the box with its built-in <code>kxkb</code> switcher. Due to TDE's architecture (<code>kxkb</code> conflict, Qt3 compatibility, XEmbed tray), external IME scripts (<code>fcitx5</code>, <code>ibus</code>, <code>kime</code>) may not work properly or hide the tray icon. <strong>Trinity (TDE) users are recommended to keep the built-in <code>kxkb</code></strong>; use this script only on the <strong>Plasma (KDE)</strong> edition."
         }
       },
-      lite: { label: "Linux Lite", status: "beta", script: "linux-lite" },
-      deepin: { label: "deepin", status: "beta", script: "deepin" },
-      pikaos: { label: "PikaOS", status: "beta", script: "pikaos" },
-      anduinos: { label: "AnduinOS", status: "beta", script: "anduinos" },
-      pureos: { label: "PureOS", status: "beta", script: "pureos" },
-      slimbook: { label: "Slimbook OS", status: "beta", script: "slimbook-os" },
-      emmabuntus: { label: "Emmabuntüs", status: "beta", script: "emmabuntus" },
-      siduction: { label: "siduction", status: "beta", script: "siduction" },
-      solydxk: { label: "SolydXK", status: "beta", script: "solydxk" },
-      raspios: { label: "Raspberry Pi OS", status: "beta", script: "raspios" },
-      dietpi: { label: "DietPi (Desktop)", status: "experimental", script: "dietpi" },
-      makulu: { label: "MakuluLinux", status: "beta", script: "makulu" },
-      cuerdos: { label: "CuerdOS", status: "beta", script: "cuerdos" }
+      lite: { label: "Linux Lite", status: "beta" },
+      deepin: { label: "deepin", status: "beta" },
+      pikaos: { label: "PikaOS", status: "beta" },
+      anduinos: { label: "AnduinOS", status: "beta" },
+      pureos: { label: "PureOS", status: "beta" },
+      slimbook: { label: "Slimbook OS", status: "beta" },
+      emmabuntus: { label: "Emmabuntüs", status: "beta" },
+      siduction: { label: "siduction", status: "beta" },
+      solydxk: { label: "SolydXK", status: "beta" },
+      raspios: { label: "Raspberry Pi OS", status: "beta" },
+      dietpi: { label: "DietPi (Desktop)", status: "experimental" },
+      makulu: { label: "MakuluLinux", status: "beta" },
+      cuerdos: { label: "CuerdOS", status: "beta" }
     },
     defaultEdition: "tuxedo"
   },
@@ -316,13 +313,13 @@ const DISTRO_DATA = {
     pkgMgr: "rpm-ostree",
     imConfig: "environment.d + rpm-ostree layering",
     editions: {
-      "bazzite-kde": { label: "Bazzite KDE / Deck", status: "beta", script: "bazzite-kde" },
-      "bazzite-gnome": { label: "Bazzite GNOME", status: "beta", script: "bazzite-gnome" },
-      aurora: { label: "Aurora KDE", status: "beta", script: "aurora" },
-      silverblue: { label: "Fedora Silverblue", status: "beta", script: "fedora-silverblue" },
-      kinoite: { label: "Fedora Kinoite", status: "beta", script: "fedora-kinoite" },
-      butrelinux: { label: "butrelinux (Bluefin 기반)", status: "beta", script: "butrelinux" },
-      margine: { label: "Margine (Bluefin 기반)", status: "beta", script: "margine" }
+      "bazzite-kde": { label: "Bazzite KDE / Deck", status: "beta" },
+      "bazzite-gnome": { label: "Bazzite GNOME", status: "beta" },
+      aurora: { label: "Aurora KDE", status: "beta" },
+      silverblue: { label: "Fedora Silverblue", status: "beta" },
+      kinoite: { label: "Fedora Kinoite", status: "beta" },
+      butrelinux: { label: "butrelinux (Bluefin 기반)", status: "beta" },
+      margine: { label: "Margine (Bluefin 기반)", status: "beta" }
     },
     defaultEdition: "bazzite-kde"
   },
@@ -332,7 +329,7 @@ const DISTRO_DATA = {
     pkgMgr: "pacman (steamos-readonly 해제)",
     imConfig: "/etc/environment + autostart",
     editions: {
-      holo: { label: "SteamOS 3 / Deck Desktop Mode", status: "experimental", script: "steamos-holo" }
+      holo: { label: "SteamOS 3 / Deck Desktop Mode", status: "experimental" }
     },
     defaultEdition: "holo"
   },
@@ -342,11 +339,11 @@ const DISTRO_DATA = {
     pkgMgr: "dnf",
     imConfig: "ibus-hangul + gsettings",
     editions: {
-      almalinux: { label: "AlmaLinux", status: "beta", script: "almalinux" },
-      rocky: { label: "Rocky Linux", status: "beta", script: "rocky-linux" },
-      rhel: { label: "Red Hat Enterprise Linux (RHEL)", status: "beta", script: "rhel" },
-      centos: { label: "CentOS Stream", status: "beta", script: "centos-stream" },
-      oreon: { label: "Oreon Linux (Alma 기반 데스크톱)", status: "beta", script: "oreon" }
+      almalinux: { label: "AlmaLinux", status: "beta" },
+      rocky: { label: "Rocky Linux", status: "beta" },
+      rhel: { label: "Red Hat Enterprise Linux (RHEL)", status: "beta" },
+      centos: { label: "CentOS Stream", status: "beta" },
+      oreon: { label: "Oreon Linux (Alma 기반 데스크톱)", status: "beta" }
     },
     defaultEdition: "almalinux"
   },
@@ -356,12 +353,12 @@ const DISTRO_DATA = {
     pkgMgr: "xbps-install",
     imConfig: "/etc/environment + ~/.xprofile",
     editions: {
-      glibc: { label: "Void Linux (glibc)", status: "beta", script: "void-glibc" },
-      musl: { label: "Void Linux (musl)", status: "experimental", script: "void-musl" },
-      agarimos: { label: "AgarimOS", status: "beta", script: "agarimos" },
-      lazylinux: { label: "LazyLinux", status: "beta", script: "lazylinux" },
-      nekovoid: { label: "Neko-Void", status: "beta", script: "nekovoid" },
-      d77void: { label: "d77void", status: "beta", script: "d77void" }
+      glibc: { label: "Void Linux (glibc)", status: "beta" },
+      musl: { label: "Void Linux (musl)", status: "experimental" },
+      agarimos: { label: "AgarimOS", status: "beta" },
+      lazylinux: { label: "LazyLinux", status: "beta" },
+      nekovoid: { label: "Neko-Void", status: "beta" },
+      d77void: { label: "d77void", status: "beta" }
     },
     defaultEdition: "glibc"
   },
@@ -371,9 +368,9 @@ const DISTRO_DATA = {
     pkgMgr: "apk",
     imConfig: "/etc/environment + ~/.profile + ~/.xprofile",
     editions: {
-      desktop: { label: "Alpine Desktop (Xfce / GNOME / KDE / MATE / Sway / LXQt)", status: "experimental", script: "alpine-desktop" },
-      chimera: { label: "Chimera Linux (FreeBSD userland + apk)", status: "experimental", script: "chimera-linux" },
-      nura: { label: "Nura Linux (Alpine 기반)", status: "experimental", script: "nura-linux" }
+      desktop: { label: "Alpine Desktop (Xfce / GNOME / KDE / MATE / Sway / LXQt)", status: "experimental" },
+      chimera: { label: "Chimera Linux (FreeBSD userland + apk)", status: "experimental" },
+      nura: { label: "Nura Linux (Alpine 기반)", status: "experimental" }
     },
     defaultEdition: "desktop"
   },
@@ -383,10 +380,10 @@ const DISTRO_DATA = {
     pkgMgr: "eopkg",
     imConfig: "/etc/environment + environment.d",
     editions: {
-      budgie: { label: "Solus Budgie (기본)", status: "beta", script: "solus-budgie" },
-      gnome: { label: "Solus GNOME", status: "beta", script: "solus-gnome" },
-      kde: { label: "Solus KDE Plasma", status: "beta", script: "solus-kde" },
-      xfce: { label: "Solus Xfce", status: "beta", script: "solus-xfce" }
+      budgie: { label: "Solus Budgie (기본)", status: "beta" },
+      gnome: { label: "Solus GNOME", status: "beta" },
+      kde: { label: "Solus KDE Plasma", status: "beta" },
+      xfce: { label: "Solus Xfce", status: "beta" }
     },
     defaultEdition: "budgie"
   },
@@ -396,10 +393,10 @@ const DISTRO_DATA = {
     pkgMgr: "emerge (Portage)",
     imConfig: "/etc/environment + ~/.xprofile",
     editions: {
-      openrc: { label: "Gentoo OpenRC", status: "experimental", script: "gentoo-openrc" },
-      systemd: { label: "Gentoo systemd", status: "experimental", script: "gentoo-systemd" },
-      calculate: { label: "Calculate Linux", status: "beta", script: "calculate-linux" },
-      calamaroos: { label: "CalamaroOS", status: "experimental", script: "calamaroos" }
+      openrc: { label: "Gentoo OpenRC", status: "experimental" },
+      systemd: { label: "Gentoo systemd", status: "experimental" },
+      calculate: { label: "Calculate Linux", status: "beta" },
+      calamaroos: { label: "CalamaroOS", status: "experimental" }
     },
     defaultEdition: "systemd"
   },
@@ -409,22 +406,12 @@ const DISTRO_DATA = {
     pkgMgr: "dnf / urpmi / apt-get",
     imConfig: "/etc/environment + ~/.xprofile",
     editions: {
-      mageia: { label: "Mageia", status: "beta", script: "mageia" },
-      openmandriva: { label: "OpenMandriva Lx", status: "beta", script: "openmandriva" },
-      pclinuxos: { label: "PCLinuxOS", status: "beta", script: "pclinuxos" },
-      magos: { label: "MagOS", status: "experimental", script: "magos" }
+      mageia: { label: "Mageia", status: "beta" },
+      openmandriva: { label: "OpenMandriva Lx", status: "beta" },
+      pclinuxos: { label: "PCLinuxOS", status: "beta" },
+      magos: { label: "MagOS", status: "experimental" }
     },
     defaultEdition: "mageia"
-  },
-  kaos: {
-    name: "KaOS",
-    base: "Independent (KDE/Qt 전용)",
-    pkgMgr: "pacman",
-    imConfig: "/etc/environment + autostart",
-    editions: {
-      kde: { label: "KaOS KDE Plasma", status: "beta", script: "kaos-kde" }
-    },
-    defaultEdition: "kde"
   },
   vanilla: {
     name: "Vanilla OS",
@@ -432,7 +419,7 @@ const DISTRO_DATA = {
     pkgMgr: "abroot",
     imConfig: "environment.d + autostart",
     editions: {
-      gnome: { label: "Vanilla OS 2 Orchid (GNOME)", status: "experimental", script: "vanilla-gnome" }
+      gnome: { label: "Vanilla OS 2 Orchid (GNOME)", status: "experimental" }
     },
     defaultEdition: "gnome"
   },
@@ -442,7 +429,7 @@ const DISTRO_DATA = {
     pkgMgr: "apt-get (apt-rpm)",
     imConfig: "/etc/environment + ~/.xprofile",
     editions: {
-      workstation: { label: "ALT Workstation / Regular", status: "beta", script: "alt-workstation" }
+      workstation: { label: "ALT Workstation / Regular", status: "beta" }
     },
     defaultEdition: "workstation"
   },
@@ -452,7 +439,7 @@ const DISTRO_DATA = {
     pkgMgr: "guix",
     imConfig: "~/.bash_profile / config.scm",
     editions: {
-      desktop: { label: "Guix System Desktop", status: "experimental", script: "guix-desktop" }
+      desktop: { label: "Guix System Desktop", status: "experimental" }
     },
     defaultEdition: "desktop"
   },
@@ -462,9 +449,9 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      lxqt: { label: "LXQt (기본 에디션)", status: "verified", script: "sparky-lxqt" },
-      xfce: { label: "Xfce", status: "verified", script: "sparky-xfce" },
-      kde: { label: "KDE Plasma", status: "verified", script: "sparky-kde" }
+      lxqt: { label: "LXQt (기본 에디션)", status: "verified" },
+      xfce: { label: "Xfce", status: "verified" },
+      kde: { label: "KDE Plasma", status: "verified" }
     },
     defaultEdition: "lxqt"
   },
@@ -474,8 +461,8 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      moksha: { label: "Standard (Moksha Desktop)", status: "verified", script: "bodhi-moksha" },
-      hwe: { label: "HWE (최신 하드웨어)", status: "verified", script: "bodhi-hwe" }
+      moksha: { label: "Standard (Moksha Desktop)", status: "verified" },
+      hwe: { label: "HWE (최신 하드웨어)", status: "verified" }
     },
     defaultEdition: "moksha"
   },
@@ -485,8 +472,8 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      xfce: { label: "Xfce (기본)", status: "verified", script: "peppermint-xfce" },
-      devuan: { label: "Devuan 베이스 (SysVinit)", status: "beta", script: "peppermint-devuan" }
+      xfce: { label: "Xfce (기본)", status: "verified" },
+      devuan: { label: "Devuan 베이스 (SysVinit)", status: "beta" }
     },
     defaultEdition: "xfce"
   },
@@ -496,8 +483,8 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      gnome: { label: "GNOME (기본)", status: "verified", script: "voyager-gnome" },
-      xfce: { label: "Xfce", status: "verified", script: "voyager-xfce" }
+      gnome: { label: "GNOME (기본)", status: "verified" },
+      xfce: { label: "Xfce", status: "verified" }
     },
     defaultEdition: "gnome"
   },
@@ -507,7 +494,7 @@ const DISTRO_DATA = {
     pkgMgr: "pacman",
     imConfig: "수동 (environment.d + autostart)",
     editions: {
-      openbox: { label: "Openbox (경량 WM)", status: "verified", script: "mabox-openbox" }
+      openbox: { label: "Openbox (경량 WM)", status: "verified" }
     },
     defaultEdition: "openbox"
   },
@@ -517,7 +504,7 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      openbox: { label: "Openbox (CrunchBang 후속)", status: "verified", script: "bunsenlabs-openbox" }
+      openbox: { label: "Openbox (CrunchBang 후속)", status: "verified" }
     },
     defaultEdition: "openbox"
   },
@@ -527,9 +514,9 @@ const DISTRO_DATA = {
     pkgMgr: "apt",
     imConfig: "im-config",
     editions: {
-      gnome: { label: "GNOME / COSMIC / Pantheon", status: "verified", script: "generic-debian-gnome" },
-      xfce: { label: "Xfce / MATE / Cinnamon / Openbox / 기타", status: "verified", script: "generic-debian-xfce" },
-      kde: { label: "KDE Plasma", status: "verified", script: "generic-debian-kde" }
+      gnome: { label: "GNOME / COSMIC / Pantheon", status: "verified" },
+      xfce: { label: "Xfce / MATE / Cinnamon / Openbox / 기타", status: "verified" },
+      kde: { label: "KDE Plasma", status: "verified" }
     },
     defaultEdition: "gnome"
   },
@@ -539,9 +526,9 @@ const DISTRO_DATA = {
     pkgMgr: "pacman",
     imConfig: "수동 (environment.d + autostart)",
     editions: {
-      kde: { label: "KDE Plasma", status: "verified", script: "generic-arch-kde" },
-      gnome: { label: "GNOME", status: "verified", script: "generic-arch-gnome" },
-      wm: { label: "Xfce / Openbox / i3 / 기타 WM", status: "verified", script: "generic-arch-wm" }
+      kde: { label: "KDE Plasma", status: "verified" },
+      gnome: { label: "GNOME", status: "verified" },
+      wm: { label: "Xfce / Openbox / i3 / 기타 WM", status: "verified" }
     },
     defaultEdition: "kde"
   },
@@ -551,9 +538,9 @@ const DISTRO_DATA = {
     pkgMgr: "dnf",
     imConfig: "alternatives + xinputrc",
     editions: {
-      workstation: { label: "GNOME / Workstation", status: "verified", script: "generic-fedora-gnome" },
-      kde: { label: "KDE Plasma Spin", status: "verified", script: "generic-fedora-kde" },
-      spin: { label: "Xfce / Cinnamon / MATE / 기타 Spin", status: "verified", script: "generic-fedora-spin" }
+      workstation: { label: "GNOME / Workstation", status: "verified" },
+      kde: { label: "KDE Plasma Spin", status: "verified" },
+      spin: { label: "Xfce / Cinnamon / MATE / 기타 Spin", status: "verified" }
     },
     defaultEdition: "workstation"
   },
@@ -563,8 +550,8 @@ const DISTRO_DATA = {
     pkgMgr: "zypper",
     imConfig: "alternatives + xinputrc",
     editions: {
-      kde: { label: "KDE Plasma (기본)", status: "verified", script: "generic-opensuse-kde" },
-      gnome: { label: "GNOME", status: "verified", script: "generic-opensuse-gnome" }
+      kde: { label: "KDE Plasma (기본)", status: "verified" },
+      gnome: { label: "GNOME", status: "verified" }
     },
     defaultEdition: "kde"
   },
@@ -574,10 +561,10 @@ const DISTRO_DATA = {
     pkgMgr: "apt / dnf / pacman / zypper",
     imConfig: "im-config (Debian) / alternatives / environment.d + autostart",
     editions: {
-      debian: { label: "Debian / Ubuntu / Mint (apt)", status: "verified", script: "fcitx5-debian" },
-      fedora: { label: "Fedora (dnf)", status: "verified", script: "fcitx5-fedora" },
-      arch: { label: "Arch / Manjaro / Endeavour (pacman)", status: "verified", script: "fcitx5-arch" },
-      opensuse: { label: "openSUSE (zypper)", status: "verified", script: "fcitx5-opensuse" }
+      debian: { label: "Debian / Ubuntu / Mint (apt)", status: "verified" },
+      fedora: { label: "Fedora (dnf)", status: "verified" },
+      arch: { label: "Arch / Manjaro / Endeavour (pacman)", status: "verified" },
+      opensuse: { label: "openSUSE (zypper)", status: "verified" }
     },
     defaultEdition: "debian"
   },
@@ -587,11 +574,11 @@ const DISTRO_DATA = {
     pkgMgr: "apt / dnf / pacman / zypper / apk",
     imConfig: "im-config (Debian) / gsettings + environment.d",
     editions: {
-      debian: { label: "Debian / Ubuntu / Mint (apt)", status: "verified", script: "ibus-debian" },
-      fedora: { label: "Fedora / RHEL / Rocky / Alma (dnf)", status: "verified", script: "ibus-fedora" },
-      arch: { label: "Arch / Manjaro / Endeavour (pacman)", status: "beta", script: "ibus-arch" },
-      opensuse: { label: "openSUSE (zypper)", status: "beta", script: "ibus-opensuse" },
-      alpine: { label: "Alpine Linux / Chimera (apk · sh)", status: "experimental", script: "ibus-alpine" }
+      debian: { label: "Debian / Ubuntu / Mint (apt)", status: "verified" },
+      fedora: { label: "Fedora / RHEL / Rocky / Alma (dnf)", status: "verified" },
+      arch: { label: "Arch / Manjaro / Endeavour (pacman)", status: "beta" },
+      opensuse: { label: "openSUSE (zypper)", status: "beta" },
+      alpine: { label: "Alpine Linux / Chimera (apk · sh)", status: "experimental" }
     },
     defaultEdition: "debian"
   },
@@ -601,10 +588,10 @@ const DISTRO_DATA = {
     pkgMgr: "AUR / COPR / zypper / .deb / 소스 빌드(EL)",
     imConfig: "im-config (Debian) / environment.d + autostart",
     editions: {
-      debian: { label: "Debian / Ubuntu / Mint (.deb)", status: "beta", script: "kime-debian" },
-      fedora: { label: "Fedora (COPR) / RHEL·Rocky·Alma (소스 빌드)", status: "beta", script: "kime-fedora" },
-      arch: { label: "Arch / Manjaro / Endeavour (AUR)", status: "beta", script: "kime-arch" },
-      opensuse: { label: "openSUSE (zypper)", status: "beta", script: "kime-opensuse" }
+      debian: { label: "Debian / Ubuntu / Mint (.deb)", status: "beta" },
+      fedora: { label: "Fedora (COPR) / RHEL·Rocky·Alma (소스 빌드)", status: "beta" },
+      arch: { label: "Arch / Manjaro / Endeavour (AUR)", status: "beta" },
+      opensuse: { label: "openSUSE (zypper)", status: "beta" }
     },
     defaultEdition: "debian"
   }
@@ -619,7 +606,6 @@ function getScriptId(distroKey, editionKey) {
       cinnamon: "mint-cinnamon",
       xfce: "mint-xfce",
       mate: "mint-mate",
-      lmde: "lmde-cinnamon",
       edge: "mint-edge"
     },
     ubuntu: {
@@ -811,10 +797,47 @@ function getScriptId(distroKey, editionKey) {
       pclinuxos: "pclinuxos",
       magos: "magos"
     },
-    kaos: { kde: "kaos-kde" },
     vanilla: { gnome: "vanilla-gnome" },
     alt: { workstation: "alt-workstation" },
     guix: { desktop: "guix-desktop" },
+    sparky: {
+      lxqt: "sparky-lxqt",
+      xfce: "sparky-xfce",
+      kde: "sparky-kde"
+    },
+    bodhi: {
+      moksha: "bodhi-moksha",
+      hwe: "bodhi-hwe"
+    },
+    peppermint: {
+      xfce: "peppermint-xfce",
+      devuan: "peppermint-devuan"
+    },
+    voyager: {
+      gnome: "voyager-gnome",
+      xfce: "voyager-xfce"
+    },
+    mabox: { openbox: "mabox-openbox" },
+    bunsenlabs: { openbox: "bunsenlabs-openbox" },
+    "generic-debian": {
+      gnome: "generic-debian-gnome",
+      xfce: "generic-debian-xfce",
+      kde: "generic-debian-kde"
+    },
+    "generic-arch": {
+      kde: "generic-arch-kde",
+      gnome: "generic-arch-gnome",
+      wm: "generic-arch-wm"
+    },
+    "generic-fedora": {
+      workstation: "generic-fedora-workstation",
+      kde: "generic-fedora-kde",
+      spin: "generic-fedora-spin"
+    },
+    "generic-opensuse": {
+      kde: "generic-opensuse-kde",
+      gnome: "generic-opensuse-gnome"
+    },
     fcitx5: {
       debian: "fcitx5-debian",
       fedora: "fcitx5-fedora",
@@ -866,7 +889,6 @@ function getTemplateFamily(distroKey) {
     solus: "solus",
     gentoo: "gentoo",
     mageia: "mandriva-family",
-    kaos: "kaos",
     vanilla: "vanilla",
     alt: "alt",
     guix: "guix",
@@ -1040,6 +1062,12 @@ const DISTRO_FALLBACK_MAP = {
     badge: "독립 미니멀 OS",
     unsupported: true,
     reason: "독자 바이너리 패키지 구조로 Fcitx5 한글 엔진이 제공되지 않습니다."
+  },
+  kaos: {
+    name: "KaOS",
+    badge: "독립 배포판 (KDE/Qt 전용)",
+    unsupported: true,
+    reason: "KaOS 공식 저장소 및 KCP에 fcitx5-hangul·ibus-hangul 패키지가 제공되지 않아 자동 설치가 지원되지 않습니다. 한글 글꼴은 'sudo pacman -S noto-fonts'로 설치할 수 있으며, 한글 입력은 fcitx5-hangul 소스 빌드 또는 KDE 키보드 레이아웃 수동 구성이 필요합니다."
   }
 };
 

@@ -5,9 +5,8 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-expirion.log"
-BACKUP_DIR="/root/hangul-backup-$(date +%Y%m%d-%H%M%S)"
 
 LOG_ENABLED=false
 AUTO_YES=false
@@ -238,6 +237,9 @@ append_conflict_ime_warn() {
     _w=" ⚠️  참고: 기존 입력기(${_existing_ime})가 감지되었습니다. 기존 입력기가 새 입력기와 충돌할 수 있으므로 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화하겠습니다."
     if [[ "$_target_ime" != "ibus" && "${_desktop,,}" == *"gnome"* && "$_existing_ime" == *"ibus-daemon"* ]]; then
       _w="${_w}\n ℹ️  GNOME 안내: ibus-daemon 자체는 GNOME Shell 기본 기능(이모지·화상키보드·Wayland 입력) 유지를 위해 종료·차단하지 않으며, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화합니다."
+      if [[ "$_target_ime" == "fcitx5" ]]; then
+        _w="${_w}\n 💡 GNOME 경량 대안: 기본 내장 ibus-daemon을 그대로 활용해 Qt 의존성 없이 가볍게 설치하려면 웹 생성기의 'ibus-hangul' 스크립트 또는 'install.sh --ibus'를 사용할 수 있습니다."
+      fi
     fi
   fi
   if [[ -n "$_base" && -n "$_w" ]]; then
@@ -1123,7 +1125,7 @@ main() {
   local _kde6_wayland
   _kde6_wayland=$(is_kde6_wayland "$_kde_will" "$SESSION_TYPE")
 
-  local _pkg_summary="   - apt-get update 후 레거시 fcitx(4.x) 제거 및 autoremove --purge\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt, fcitx5-configtool,\n     fcitx5-frontend-gtk3/gtk4/qt5/qt6, fonts-noto-cjk"
+  local _pkg_summary="   - apt-get update 후 레거시 fcitx(4.x) 제거 및 autoremove --purge\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt,\n     fcitx5-frontend-gtk3/gtk4/qt5/qt6, fonts-noto-cjk"
   local _cfg_summary="   - im-config -n fcitx5 적용 및 데스크톱 단축키 충돌 해제(gsettings)\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\n   - $TARGET_HOME/.config/environment.d/fcitx5.conf, /etc/environment, $TARGET_HOME/.xsessionrc\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록"
   _cfg_summary=$(append_kde_cfg_line "$_kde_will" "$TARGET_HOME" "$_cfg_summary" "$_kde6_wayland")
   local _extra_warn=" ⚠️  참고: 기존 fcitx 4.x 패키지 및 미사용 의존성(autoremove)이 제거됩니다."
@@ -1151,7 +1153,7 @@ main() {
   # 2. fcitx5 스택 + 한글 폰트 설치
   log "[2/7] fcitx5 + 한글 엔진 + 프론트엔드 + 한글 폰트 설치..."
   apt-get install -y -qq \
-    fcitx5 fcitx5-hangul fcitx5-config-qt fcitx5-configtool \
+    fcitx5 fcitx5-hangul fcitx5-config-qt \
     fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 \
     fcitx5-frontend-qt5 fcitx5-frontend-qt6 \
     im-config fonts-noto-cjk
@@ -1256,10 +1258,20 @@ EOF
         "org.gnome.desktop.wm.keybindings switch-input-source-backward []"
       );;
     *XFCE*|*xfce*)
-      cmds=(
-        "org.xfce.keyboard-shortcuts.commands.custom '<Super>space' ''"
-        "org.xfce.keyboard-shortcuts.commands.custom '<Shift><Super>space' ''"
-      );;
+      if command -v xfconf-query >/dev/null 2>&1; then
+        local _xf_prop
+        for _xf_prop in '/commands/custom/<Super>space' '/commands/custom/<Shift><Super>space'; do
+          if [[ -S "/run/user/$TARGET_UID/bus" ]] && command -v sudo >/dev/null 2>&1; then
+            local _xf_bus="unix:path=/run/user/$TARGET_UID/bus"
+            if sudo -u "$USER" DBUS_SESSION_BUS_ADDRESS="$_xf_bus" xfconf-query -c xfce4-keyboard-shortcuts -p "$_xf_prop" >/dev/null 2>&1; then
+              sudo -u "$USER" DBUS_SESSION_BUS_ADDRESS="$_xf_bus" xfconf-query -c xfce4-keyboard-shortcuts -p "$_xf_prop" -r >/dev/null 2>&1 || true
+            fi
+          else
+            run_as_user_sh "$USER" "if xfconf-query -c xfce4-keyboard-shortcuts -p '$_xf_prop' >/dev/null 2>&1; then xfconf-query -c xfce4-keyboard-shortcuts -p '$_xf_prop' -r >/dev/null 2>&1 || true; fi" 2>/dev/null || true
+          fi
+        done
+      fi
+      cmds=();;
     *MATE*|*mate*)
       cmds=(
         "org.mate.Marco.global-keybindings switch-input-source ''"
@@ -1276,11 +1288,13 @@ EOF
       );;
   esac
 
-  if [ -S "/run/user/$TARGET_UID/bus" ]; then
-    local bus="unix:path=/run/user/$TARGET_UID/bus"
-    for c in "${cmds[@]}"; do sudo -u "$USER" DBUS_SESSION_BUS_ADDRESS="$bus" gsettings set $c 2>/dev/null || true; done
-  else
-    for c in "${cmds[@]}"; do run_as_user_sh "$USER" "gsettings set $c 2>/dev/null || true"; done
+  if [[ ${#cmds[@]} -gt 0 ]]; then
+    if [ -S "/run/user/$TARGET_UID/bus" ]; then
+      local bus="unix:path=/run/user/$TARGET_UID/bus"
+      for c in "${cmds[@]}"; do sudo -u "$USER" DBUS_SESSION_BUS_ADDRESS="$bus" gsettings set $c 2>/dev/null || true; done
+    else
+      for c in "${cmds[@]}"; do run_as_user_sh "$USER" "gsettings set $c 2>/dev/null || true"; done
+    fi
   fi
   ok "단축키 해제 완료"
 
@@ -1324,7 +1338,11 @@ EOF
       if [[ -n "$_src" && -f "$_src" ]]; then
         cp "$_src" "$_p"
       else
-        [[ "$_exec" == "true" ]] && printf '#!/bin/sh\n' > "$_p" || touch "$_p"
+        if [[ "$_exec" == "true" ]]; then
+          printf '#!/bin/sh\n' > "$_p"
+        else
+          touch "$_p"
+        fi
       fi
     fi
     if ! grep -qE '^[[:space:]]*(exec(-once)?[[:space:]]*(=[[:space:]]*)?(--no-startup-id[[:space:]]+)?|(/usr(/local)?/bin/)?)fcitx5([[:space:]]|$)' "$_p" 2>/dev/null; then

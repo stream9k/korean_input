@@ -5,7 +5,7 @@
 
 set -eu
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-nura-linux.log"
 
 LOG_ENABLED=false
@@ -97,7 +97,7 @@ msg() {
   if [ "$IS_KO" = "true" ]; then
     printf '%s\n' "$1"
   else
-    printf '%s\n' "$2"
+    printf '%s\n' "${2:-$1}"
   fi
 }
 
@@ -404,6 +404,10 @@ append_conflict_ime_warn() {
             *ibus-daemon*)
               _cw_gn=$(msg                 " ${ICO_INFO} GNOME 안내: ibus-daemon 자체는 GNOME Shell 기본 기능(이모지·화상키보드·Wayland 입력) 유지를 위해 종료·차단하지 않으며, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화합니다."                 " ${ICO_INFO} GNOME Note: ibus-daemon itself is kept running for GNOME Shell stability (emoji, OSK, Wayland input); only the ibus-hangul input source, engine, environment variables, and shortcut conflicts will be disabled.")
               _cw_w="${_cw_w}\n${_cw_gn}"
+              if [ "$_cw_target" = "fcitx5" ]; then
+                _cw_gt=$(msg                   " ${ICO_TIP} GNOME 경량 대안: 기본 내장 ibus-daemon을 그대로 활용해 Qt 의존성 없이 가볍게 설치하려면 아래 확인 프롬프트에서 'ibus'를 입력하세요."                   " ${ICO_TIP} GNOME Lightweight Option: To reuse GNOME's built-in ibus-daemon without extra Qt dependencies, type 'ibus' at the prompt below.")
+                _cw_w="${_cw_w}\n${_cw_gt}"
+              fi
               ;;
           esac
           ;;

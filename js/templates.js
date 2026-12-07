@@ -94,7 +94,11 @@ const WM_IME_AUTOSTART_SNIPPET = (imeProc, imeCmd) => `
       if [[ -n "$_src" && -f "$_src" ]]; then
         cp "$_src" "$_p"
       else
-        [[ "$_exec" == "true" ]] && printf '#!/bin/sh\\n' > "$_p" || touch "$_p"
+        if [[ "$_exec" == "true" ]]; then
+          printf '#!/bin/sh\\n' > "$_p"
+        else
+          touch "$_p"
+        fi
       fi
     fi
     if ! grep -qE '^[[:space:]]*(exec(-once)?[[:space:]]*(=[[:space:]]*)?(--no-startup-id[[:space:]]+)?|(/usr(/local)?/bin/)?)${imeProc}([[:space:]]|$)' "$_p" 2>/dev/null; then
@@ -231,6 +235,9 @@ GUIDE_DSK_EOF
 ${OPENBOX_GUIDE_AUTOSTART_SNIPPET}
 `;
 
+const getIbusLogFile = (scriptId) =>
+  scriptId.startsWith("ibus-") ? `/var/log/install-${scriptId}.log` : `/var/log/install-ibus-${scriptId}.log`;
+
 const IBUS_POST_LOGIN_GUIDE_SNIPPET = (distroName, scriptId) => `
   # 재부팅/재로그인 후 1회성 안내 팝업 자동시작 등록 (표시 후 자폭)
   local GUIDE_DIR="$TARGET_HOME/.local/bin"
@@ -246,7 +253,7 @@ MSG="🎉 ${distroName} 한글 입력기(ibus-hangul) 설정이 완료되었습�
 
 ⌨️  전환: Ctrl+Space 또는 한/영 키
 ⚙️  설정: ibus-setup (GNOME: 설정 → 키보드 → 입력 소스)
-📝 로그: /var/log/install-ibus-${scriptId}.log
+📝 로그: ${getIbusLogFile(scriptId)}
 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증) 참고
 
 (💡 이 안내창은 재부팅 후 1회만 표시되며 자동으로 삭제됩니다.)"
@@ -621,6 +628,9 @@ append_conflict_ime_warn() {
     _w=" ⚠️  참고: 기존 입력기(\${_existing_ime})가 감지되었습니다. 기존 입력기가 새 입력기와 충돌할 수 있으므로 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화하겠습니다."
     if [[ "$_target_ime" != "ibus" && "\${_desktop,,}" == *"gnome"* && "$_existing_ime" == *"ibus-daemon"* ]]; then
       _w="\${_w}\\n ℹ️  GNOME 안내: ibus-daemon 자체는 GNOME Shell 기본 기능(이모지·화상키보드·Wayland 입력) 유지를 위해 종료·차단하지 않으며, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화합니다."
+      if [[ "$_target_ime" == "fcitx5" ]]; then
+        _w="\${_w}\\n 💡 GNOME 경량 대안: 기본 내장 ibus-daemon을 그대로 활용해 Qt 의존성 없이 가볍게 설치하려면 웹 생성기의 'ibus-hangul' 스크립트 또는 'install.sh --ibus'를 사용할 수 있습니다."
+      fi
     fi
   fi
   if [[ -n "$_base" && -n "$_w" ]]; then
@@ -1568,7 +1578,7 @@ msg() {
   if [ "$IS_KO" = "true" ]; then
     printf '%s\\n' "$1"
   else
-    printf '%s\\n' "$2"
+    printf '%s\\n' "\${2:-$1}"
   fi
 }
 
@@ -1879,6 +1889,12 @@ append_conflict_ime_warn() {
                 " \${ICO_INFO} GNOME 안내: ibus-daemon 자체는 GNOME Shell 기본 기능(이모지·화상키보드·Wayland 입력) 유지를 위해 종료·차단하지 않으며, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화합니다." \
                 " \${ICO_INFO} GNOME Note: ibus-daemon itself is kept running for GNOME Shell stability (emoji, OSK, Wayland input); only the ibus-hangul input source, engine, environment variables, and shortcut conflicts will be disabled.")
               _cw_w="\${_cw_w}\\n\${_cw_gn}"
+              if [ "$_cw_target" = "fcitx5" ]; then
+                _cw_gt=$(msg \
+                  " \${ICO_TIP} GNOME 경량 대안: 기본 내장 ibus-daemon을 그대로 활용해 Qt 의존성 없이 가볍게 설치하려면 아래 확인 프롬프트에서 'ibus'를 입력하세요." \
+                  " \${ICO_TIP} GNOME Lightweight Option: To reuse GNOME's built-in ibus-daemon without extra Qt dependencies, type 'ibus' at the prompt below.")
+                _cw_w="\${_cw_w}\\n\${_cw_gt}"
+              fi
               ;;
           esac
           ;;
@@ -2432,6 +2448,7 @@ const SCRIPT_TEMPLATES = {
     if (params.scriptId === "antix") {
       return SCRIPT_TEMPLATES["ibus"]({ ...params, scriptDir: "debian-family" });
     }
+    const isKde = params.distroKey === "kde-neon" || params.editionKey === "studio" || params.editionKey.includes("kde");
     return `#!/usr/bin/env bash
 # ${params.distroName} ${params.editionLabel} - 한글 입력기(fcitx5-hangul) 자동 설치
 # 실행: curl -sL https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/debian-family/${params.scriptId}.sh | sudo bash
@@ -2439,9 +2456,8 @@ const SCRIPT_TEMPLATES = {
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
-BACKUP_DIR="/root/hangul-backup-$(date +%Y%m%d-%H%M%S)"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
 
@@ -2468,11 +2484,11 @@ main() {
   SESSION_TYPE=$(detect_session_type "$USER" "$TARGET_UID")
   EXISTING_IME=$(detect_existing_ime "$TARGET_UID" "$DESKTOP")
   _ow_note=$(fcitx5_overwrite_note "$TARGET_HOME")
-  _kde_will=$(will_configure_kde "${params.editionKey.includes("kde") ? "true" : "false"}" "$TARGET_HOME" "$DESKTOP")
+  _kde_will=$(will_configure_kde "${isKde ? "true" : "false"}" "$TARGET_HOME" "$DESKTOP")
   local _kde6_wayland
   _kde6_wayland=$(is_kde6_wayland "$_kde_will" "$SESSION_TYPE")
 
-  local _pkg_summary="   - apt-get update 후 레거시 fcitx(4.x) 제거 및 autoremove --purge\\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt, fcitx5-configtool,\\n     fcitx5-frontend-gtk3/gtk4/qt5/qt6, fonts-noto-cjk"
+  local _pkg_summary="   - apt-get update 후 레거시 fcitx(4.x) 제거 및 autoremove --purge\\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt,\\n     fcitx5-frontend-gtk3/gtk4/qt5/qt6, fonts-noto-cjk"
   local _cfg_summary="   - im-config -n fcitx5 적용 및 데스크톱 단축키 충돌 해제(gsettings)\\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\\n   - $TARGET_HOME/.config/environment.d/fcitx5.conf, /etc/environment, $TARGET_HOME/.xsessionrc\\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록"
   _cfg_summary=$(append_kde_cfg_line "$_kde_will" "$TARGET_HOME" "$_cfg_summary" "$_kde6_wayland")
   local _extra_warn=" ⚠️  참고: 기존 fcitx 4.x 패키지 및 미사용 의존성(autoremove)이 제거됩니다."
@@ -2504,7 +2520,7 @@ main() {
   # 2. fcitx5 스택 + 한글 폰트 설치
   log "[2/7] fcitx5 + 한글 엔진 + 프론트엔드 + 한글 폰트 설치..."
   apt-get install -y -qq \\
-    fcitx5 fcitx5-hangul fcitx5-config-qt fcitx5-configtool \\
+    fcitx5 fcitx5-hangul fcitx5-config-qt \\
     fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 \\
     fcitx5-frontend-qt5 fcitx5-frontend-qt6 \\
     im-config fonts-noto-cjk
@@ -2609,10 +2625,20 @@ EOF
         "org.gnome.desktop.wm.keybindings switch-input-source-backward []"
       );;
     *XFCE*|*xfce*)
-      cmds=(
-        "org.xfce.keyboard-shortcuts.commands.custom '<Super>space' ''"
-        "org.xfce.keyboard-shortcuts.commands.custom '<Shift><Super>space' ''"
-      );;
+      if command -v xfconf-query >/dev/null 2>&1; then
+        local _xf_prop
+        for _xf_prop in '/commands/custom/<Super>space' '/commands/custom/<Shift><Super>space'; do
+          if [[ -S "/run/user/$TARGET_UID/bus" ]] && command -v sudo >/dev/null 2>&1; then
+            local _xf_bus="unix:path=/run/user/$TARGET_UID/bus"
+            if sudo -u "$USER" DBUS_SESSION_BUS_ADDRESS="$_xf_bus" xfconf-query -c xfce4-keyboard-shortcuts -p "$_xf_prop" >/dev/null 2>&1; then
+              sudo -u "$USER" DBUS_SESSION_BUS_ADDRESS="$_xf_bus" xfconf-query -c xfce4-keyboard-shortcuts -p "$_xf_prop" -r >/dev/null 2>&1 || true
+            fi
+          else
+            run_as_user_sh "$USER" "if xfconf-query -c xfce4-keyboard-shortcuts -p '$_xf_prop' >/dev/null 2>&1; then xfconf-query -c xfce4-keyboard-shortcuts -p '$_xf_prop' -r >/dev/null 2>&1 || true; fi" 2>/dev/null || true
+          fi
+        done
+      fi
+      cmds=();;
     *MATE*|*mate*)
       cmds=(
         "org.mate.Marco.global-keybindings switch-input-source ''"
@@ -2629,11 +2655,13 @@ EOF
       );;
   esac
 
-  if [ -S "/run/user/$TARGET_UID/bus" ]; then
-    local bus="unix:path=/run/user/$TARGET_UID/bus"
-    for c in "\${cmds[@]}"; do sudo -u "$USER" DBUS_SESSION_BUS_ADDRESS="$bus" gsettings set $c 2>/dev/null || true; done
-  else
-    for c in "\${cmds[@]}"; do run_as_user_sh "$USER" "gsettings set $c 2>/dev/null || true"; done
+  if [[ \${#cmds[@]} -gt 0 ]]; then
+    if [ -S "/run/user/$TARGET_UID/bus" ]; then
+      local bus="unix:path=/run/user/$TARGET_UID/bus"
+      for c in "\${cmds[@]}"; do sudo -u "$USER" DBUS_SESSION_BUS_ADDRESS="$bus" gsettings set $c 2>/dev/null || true; done
+    else
+      for c in "\${cmds[@]}"; do run_as_user_sh "$USER" "gsettings set $c 2>/dev/null || true"; done
+    fi
   fi
   ok "단축키 해제 완료"
 
@@ -2662,8 +2690,8 @@ EOF
     ok "자동시작 등록"
 ${WM_IME_AUTOSTART_SNIPPET("fcitx5", "fcitx5 -d")}
   fi
-${KDE_VIRTUAL_KEYBOARD_SNIPPET(params.editionKey.includes("kde"))}
-${POST_LOGIN_GUIDE_SNIPPET(params.distroName, params.editionKey.includes("kde"))}
+${KDE_VIRTUAL_KEYBOARD_SNIPPET(isKde)}
+${POST_LOGIN_GUIDE_SNIPPET(params.distroName, isKde)}
   echo
   echo "============================================================"
   echo " 🎉 설치 완료! 로그아웃 후 다시 로그인하세요."
@@ -2684,7 +2712,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2873,7 +2901,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3067,7 +3095,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3385,7 +3413,7 @@ ${step4Note}
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3428,7 +3456,7 @@ detect_fcitx5_family() {
     err "NixOS는 선언적 OS이므로 스크립트로 패키지를 직접 설치하지 않습니다. scripts/nixos/ 설정 조각을 /etc/nixos/configuration.nix 에 병합하세요."
   fi
   if [[ "$_id" == "kaos" ]]; then
-    echo "kaos"; return
+    err "KaOS 공식 저장소에 fcitx5-hangul 패키지가 제공되지 않아 자동 설치가 지원되지 않습니다. 한글 글꼴만 필요하면 'sudo pacman -S noto-fonts'를 실행하고, 한글 입력은 fcitx5-hangul 소스 빌드 또는 KDE 키보드 설정을 이용하세요."
   fi
   if [[ "$_id" == "altlinux" || -f /etc/altlinux-release ]]; then
     err "ALT Linux(apt-rpm)는 전용 스크립트(scripts/alt/alt-workstation.sh) 또는 만능 install.sh 사용을 권장합니다."
@@ -3448,7 +3476,7 @@ detect_fcitx5_family() {
       ;;
   esac
   case "$_id" in
-    mageia|openmandriva*)
+    mageia|openmandriva*|pclinuxos|magos|pclone)
       err "Mandriva 계열(\${_id})은 전용 스크립트(scripts/mandriva-family/) 또는 만능 install.sh 사용을 권장합니다."
       ;;
   esac
@@ -3499,7 +3527,7 @@ main() {
 
   case "$_fcitx5_family" in
     debian)
-      _pkg_summary="   - apt-get update 후 레거시 fcitx(4.x) 제거 및 autoremove --purge\\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt, fcitx5-configtool, fonts-noto-cjk (+ 사용 가능한 gtk3/gtk4/qt5/qt6 프론트엔드)"
+      _pkg_summary="   - apt-get update 후 레거시 fcitx(4.x) 제거 및 autoremove --purge\\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt, fonts-noto-cjk (+ 사용 가능한 gtk3/gtk4/qt5/qt6 프론트엔드)"
       _cfg_summary="   - im-config -n fcitx5 적용 및 데스크톱 단축키 충돌 해제(gsettings)\\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\\n   - $TARGET_HOME/.config/environment.d/fcitx5.conf, /etc/environment, $TARGET_HOME/.xsessionrc\\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 팝업 등록"
       _extra_warn=" ⚠️  참고: 기존 fcitx 4.x 패키지 및 미사용 의존성(autoremove)이 제거됩니다."
       ;;
@@ -3535,10 +3563,6 @@ main() {
       _pkg_summary="   - steamos-readonly disable → pacman-key init/populate → pacman -Sy --needed: fcitx5-im, fcitx5-hangul, fcitx5-configtool, fcitx5-gtk, fcitx5-qt, noto-fonts-cjk → steamos-readonly enable"
       _cfg_summary="   - $TARGET_HOME/.config/environment.d/fcitx5.conf, /etc/environment, $TARGET_HOME/.xprofile\\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 팝업 등록"
       _extra_warn=" ⚠️  참고: SteamOS 루트 파일시스템 읽기 전용 상태를 일시 해제했다가 복구합니다."
-      ;;
-    kaos)
-      _pkg_summary="   - pacman -Syu --needed --noconfirm: fcitx5, fcitx5-hangul, fcitx5-qt, fcitx5-configtool, noto-fonts-cjk (미설치 시 부분 업그레이드 방지)"
-      _cfg_summary="   - $TARGET_HOME/.config/environment.d/fcitx5.conf, /etc/environment, $TARGET_HOME/.xprofile\\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 팝업 등록"
       ;;
     opensuse|opensuse-transactional)
       if [[ "$_fcitx5_family" == "opensuse-transactional" ]]; then
@@ -3578,7 +3602,7 @@ main() {
       apt-get purge -y -qq fcitx fcitx-bin fcitx-data fcitx-hangul fcitx-config-gtk \\
         fcitx-frontend-all fcitx-frontend-gtk2 fcitx-frontend-gtk3 fcitx-frontend-qt5 2>/dev/null || true
       apt-get autoremove --purge -y -qq
-      local _deb_pkgs=(fcitx5 fcitx5-hangul fcitx5-config-qt fcitx5-configtool fonts-noto-cjk)
+      local _deb_pkgs=(fcitx5 fcitx5-hangul fcitx5-config-qt fonts-noto-cjk)
       local _opt_pkg
       for _opt_pkg in fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 fcitx5-frontend-qt5 fcitx5-frontend-qt6; do
         if apt-cache show "$_opt_pkg" >/dev/null 2>&1; then
@@ -3640,15 +3664,6 @@ main() {
         fcitx5-im fcitx5-hangul fcitx5-configtool \\
         fcitx5-gtk fcitx5-qt noto-fonts-cjk
       steamos-readonly enable
-      ;;
-    kaos)
-      log "[1/5] fcitx5 및 한글 폰트 설치 (KaOS pacman)..."
-      if pacman -T fcitx5 fcitx5-hangul fcitx5-qt fcitx5-configtool noto-fonts-cjk >/dev/null 2>&1; then
-        ok "필수 패키지가 이미 설치되어 있어 pacman 업그레이드를 건너뜁니다"
-      else
-        pacman -Syu --needed --noconfirm \\
-          fcitx5 fcitx5-hangul fcitx5-qt fcitx5-configtool noto-fonts-cjk
-      fi
       ;;
     opensuse|opensuse-transactional)
       local _suse_pkgs=(fcitx5 fcitx5-hangul fcitx5-configtool)
@@ -3712,8 +3727,12 @@ main() {
         run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.gnome.desktop.wm.keybindings switch-input-source-backward "[]" 2>/dev/null || true
         ;;
       *XFCE*|*xfce*)
-        run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.xfce.keyboard-shortcuts.commands.custom "<Super>space" "" 2>/dev/null || true
-        run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.xfce.keyboard-shortcuts.commands.custom "<Shift><Super>space" "" 2>/dev/null || true
+        if command -v xfconf-query >/dev/null 2>&1; then
+          local _xf_prop
+          for _xf_prop in '/commands/custom/<Super>space' '/commands/custom/<Shift><Super>space'; do
+            run_as_user_sh "$USER" "if xfconf-query -c xfce4-keyboard-shortcuts -p '$_xf_prop' >/dev/null 2>&1; then xfconf-query -c xfce4-keyboard-shortcuts -p '$_xf_prop' -r >/dev/null 2>&1 || true; fi" 2>/dev/null || true
+          done
+        fi
         ;;
       *MATE*|*mate*)
         run_user_gsettings "$USER" "$TARGET_UID" "$TARGET_HOME" set org.mate.Marco.global-keybindings switch-input-source "" 2>/dev/null || true
@@ -3810,7 +3829,7 @@ EOF
     fedora-atomic)
       write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "false" "true" "$TARGET_HOME/.xprofile" "true"
       ;;
-    arch|steamos|kaos)
+    arch|steamos)
       write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xprofile" "false"
       ;;
     fedora|rhel|opensuse|opensuse-transactional)
@@ -3878,7 +3897,7 @@ EOF
         run_as_user_sh "$USER" 'systemctl --user daemon-reload 2>/dev/null || true' || true
       fi
       ok "자동시작 등록"
-    elif [[ "$_fcitx5_family" == "debian" || "$_fcitx5_family" == "vanilla" || "$_fcitx5_family" == "arch" || "$_fcitx5_family" == "steamos" || "$_fcitx5_family" == "kaos" ]] || \\
+    elif [[ "$_fcitx5_family" == "debian" || "$_fcitx5_family" == "vanilla" || "$_fcitx5_family" == "arch" || "$_fcitx5_family" == "steamos" ]] || \\
        { [[ "$_kde6_wayland" != "true" && ! -f /etc/xdg/autostart/org.fcitx.Fcitx5.desktop && ! -f /etc/xdg/autostart/fcitx5-wayland-launcher.desktop ]]; }; then
       local ADIR="$TARGET_HOME/.config/autostart"
       mkdir -p "$ADIR"
@@ -3928,8 +3947,8 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
-LOG_FILE="/var/log/install-ibus-${params.scriptId}.log"
+SCRIPT_VERSION="1.9.1"
+LOG_FILE="${getIbusLogFile(params.scriptId)}"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
 
@@ -3968,11 +3987,16 @@ detect_ibus_family() {
     echo "opensuse-transactional"; return
   fi
   if [[ "$_id" == "kaos" ]]; then
-    err "KaOS는 KDE/Qt 전용 배포판으로 공식 ibus-hangul을 지원하지 않습니다. Fcitx5 스크립트 사용을 권장합니다."
+    err "KaOS 공식 저장소에 ibus-hangul 및 fcitx5-hangul 패키지가 제공되지 않아 자동 설치가 지원되지 않습니다. 한글 글꼴만 필요하면 'sudo pacman -S noto-fonts'를 실행하세요."
   fi
   if [[ "$_id" == "altlinux" || -f /etc/altlinux-release ]]; then
     err "ALT Linux는 Fcitx5 스크립트 사용을 권장합니다."
   fi
+  case "$_id" in
+    mageia|openmandriva*|pclinuxos|magos|pclone)
+      err "Mandriva 계열(\${_id})은 전용 스크립트(scripts/mandriva-family/) 또는 만능 install.sh 사용을 권장합니다."
+      ;;
+  esac
   if command -v pacman >/dev/null 2>&1; then
     echo "arch"; return
   fi
@@ -4022,18 +4046,15 @@ main() {
       _need_reboot=true
       _pkg_summary="   - abroot pkg add: ibus, ibus-hangul, im-config, fonts-noto-cjk"
       _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xsessionrc\\n   - 첫 로그인 1회 안내 팝업 등록"
-      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xsessionrc\\n   - 첫 로그인 1회 안내 팝업 등록"
       _extra_warn=" ⚠️  참고: 불변 OS(ABRoot)이므로 설치 완료 후 반드시 재부팅이 필요합니다."
       ;;
     fedora)
       _pkg_summary="   - dnf install: ibus, ibus-hangul, ibus-setup, google-noto-sans-cjk-ttc-fonts (또는 google-noto-cjk-fonts)"
       _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\\n   - alternatives --set xinputrc (ibus.conf 있는 경우), systemctl --user enable ibus / disable fcitx5\\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.bash_profile (또는 ~/.profile)\\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\\n   - 첫 로그인 1회 안내 팝업 등록"
-      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\\n   - alternatives --set xinputrc (ibus.conf 있는 경우), systemctl --user enable ibus / disable fcitx5\\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.bash_profile (또는 ~/.profile)\\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\\n   - 첫 로그인 1회 안내 팝업 등록"
       ;;
     fedora-atomic)
       _need_reboot=true
       _pkg_summary="   - rpm-ostree install --idempotent --allow-inactive: ibus, ibus-hangul, ibus-setup, google-noto-sans-cjk-ttc-fonts"
-      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.bash_profile (또는 ~/.profile)\\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\\n   - 첫 로그인 1회 안내 팝업 등록"
       _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.bash_profile (또는 ~/.profile)\\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\\n   - 첫 로그인 1회 안내 팝업 등록"
       _extra_warn=" ⚠️  참고: 불변 OS(rpm-ostree)이므로 설치 완료 후 반드시 재부팅이 필요합니다."
       ;;
@@ -4410,7 +4431,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-kime-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5629,13 +5650,15 @@ main "$@"
 `,
 
   // ─── Fedora Atomic (Bazzite / Aurora / Silverblue / Kinoite) ───
-  "fedora-atomic": (params) => `#!/usr/bin/env bash
+  "fedora-atomic": (params) => {
+    const isKde = params.editionKey.includes("kde") || params.editionKey === "aurora" || params.editionKey === "kinoite";
+    return `#!/usr/bin/env bash
 # ${params.distroName} ${params.editionLabel} - 한글 입력기(fcitx5-hangul) 자동 설치
 # 실행: curl -sL https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/fedora-atomic/${params.scriptId}.sh | sudo bash
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5663,7 +5686,7 @@ main() {
   SESSION_TYPE=$(detect_session_type "$USER" "$TARGET_UID")
   EXISTING_IME=$(detect_existing_ime "$TARGET_UID" "$DESKTOP")
   _ow_note=$(fcitx5_overwrite_note "$TARGET_HOME")
-  _kde_will=$(will_configure_kde "${params.editionKey.includes("kde") || params.distroKey === "bazzite" || params.distroKey === "aurora" ? "true" : "false"}" "$TARGET_HOME" "$DESKTOP")
+  _kde_will=$(will_configure_kde "${isKde ? "true" : "false"}" "$TARGET_HOME" "$DESKTOP")
   local _kde6_wayland
   _kde6_wayland=$(is_kde6_wayland "$_kde_will" "$SESSION_TYPE")
 
@@ -5766,7 +5789,7 @@ EOF
   log "[3/3] 환경변수 설정..."
   write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "false" "true" "$TARGET_HOME/.xprofile" "true"
   ok "환경변수 설정 완료"
-${KDE_VIRTUAL_KEYBOARD_SNIPPET(params.editionKey.includes("kde") || params.distroKey === "bazzite" || params.distroKey === "aurora")}
+${KDE_VIRTUAL_KEYBOARD_SNIPPET(isKde)}
 
   echo
   echo "============================================================"
@@ -5778,7 +5801,8 @@ ${KDE_VIRTUAL_KEYBOARD_SNIPPET(params.editionKey.includes("kde") || params.distr
   echo "============================================================"
 }
 main "$@"
-`,
+`;
+  },
 
   // ─── SteamOS 3.x (Steam Deck) ───
   "steamos": (params) => `#!/usr/bin/env bash
@@ -5787,7 +5811,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5964,7 +5988,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6100,7 +6124,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6262,7 +6286,7 @@ main "$@"
   "alpine": (params) => {
     const defaultIme = params.defaultIme === "ibus" ? "ibus" : "fcitx5";
     const scriptDir = params.scriptDir || "alpine";
-    const logPrefix = defaultIme === "ibus" ? "install-ibus" : "install-hangul";
+    const logFile = defaultIme === "ibus" ? getIbusLogFile(params.scriptId) : `/var/log/install-hangul-${params.scriptId}.log`;
     const imeTitle = defaultIme === "ibus" ? "ibus-hangul" : "fcitx5-hangul";
     return `#!/usr/bin/env sh
 # ${params.distroName} ${params.editionLabel} - 한글 입력기(${imeTitle}) 자동 설치
@@ -6271,8 +6295,8 @@ main "$@"
 
 set -eu
 
-SCRIPT_VERSION="1.8.2"
-LOG_FILE="/var/log/${logPrefix}-${params.scriptId}.log"
+SCRIPT_VERSION="1.9.1"
+LOG_FILE="${logFile}"
 ${PREFLIGHT_COMMON_SH}
 SELECTED_IME="${defaultIme}"
 for _al_arg in "$@"; do
@@ -6586,7 +6610,7 @@ confirm_alpine_changes() {
     _ca_cfg=""
     _ca_warn=""
     if [ "$SELECTED_IME" = "ibus" ]; then
-      LOG_FILE="/var/log/install-ibus-${params.scriptId}.log"
+      LOG_FILE="${getIbusLogFile(params.scriptId)}"
       _ca_ime_label=$(msg "ibus-hangul (사용자 선택 · fcitx5 변경 가능)" "ibus-hangul (selected - switchable to fcitx5)")
       _ca_pkg=$(msg \
         "   - apk update && apk add: ibus, ibus-hangul, font-noto-cjk\\n     (+ 사용 가능한 ibus-gtk3/gtk4/qt)" \
@@ -7042,7 +7066,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7207,7 +7231,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7374,7 +7398,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7552,174 +7576,6 @@ ${KDE_VIRTUAL_KEYBOARD_SNIPPET(params.editionKey.includes("kde"))}
 main "$@"
 `,
 
-  // ─── KaOS (KDE/Qt 전용) ───
-  "kaos": (params) => `#!/usr/bin/env bash
-# ${params.distroName} ${params.editionLabel} - 한글 입력기(fcitx5-hangul) 자동 설치
-# 실행: curl -sL https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/kaos/${params.scriptId}.sh | sudo bash
-
-set -euo pipefail
-
-SCRIPT_VERSION="1.8.2"
-LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
-${PREFLIGHT_COMMON_BASH}
-require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
-
-detect_user() {
-  local u="\${SUDO_USER:-}"
-  [[ -n "$u" && "$u" != "root" ]] && { echo "$u"; return; }
-  u=$(logname 2>/dev/null || true)
-  [[ -n "$u" && "$u" != "root" ]] && { echo "$u"; return; }
-  u=$(who | awk '{print $1}' | head -1)
-  [[ -n "$u" && "$u" != "root" ]] && { echo "$u"; return; }
-  err "대상 사용자 탐지 실패"
-}
-
-main() {
-  require_root
-
-  local USER TARGET_HOME TARGET_UID TARGET_GID OS_NAME DESKTOP SESSION_TYPE EXISTING_IME _ow_note
-  USER=$(detect_user)
-  TARGET_HOME=$(getent passwd "$USER" | cut -d: -f6)
-  TARGET_UID=$(id -u "$USER")
-  TARGET_GID=$(id -g "$USER")
-  OS_NAME=$(detect_os_pretty)
-  DESKTOP=$(detect_desktop "$USER")
-  SESSION_TYPE=$(detect_session_type "$USER" "$TARGET_UID")
-  EXISTING_IME=$(detect_existing_ime "$TARGET_UID" "$DESKTOP")
-  _ow_note=$(fcitx5_overwrite_note "$TARGET_HOME")
-  local _kde6_wayland
-  _kde6_wayland=$(is_kde6_wayland "true" "$SESSION_TYPE")
-
-  local _pkg_summary="   - pacman -Syu --needed --noconfirm: fcitx5, fcitx5-hangul, fcitx5-qt, fcitx5-configtool, noto-fonts-cjk (미설치 시 부분 업그레이드 방지)"
-  local _cfg_summary="   - /etc/environment, $TARGET_HOME/.config/environment.d/fcitx5.conf\\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop\\n   - KDE Plasma 가상 키보드 설정: $TARGET_HOME/.config/kwinrc ([Wayland] InputMethod)"
-  _cfg_summary=$(append_kde_cfg_line "false" "$TARGET_HOME" "$_cfg_summary" "$_kde6_wayland")
-  local _extra_warn
-  _extra_warn=$(append_fcitx5_overwrite_warn "$TARGET_HOME")
-  _extra_warn=$(append_conflict_ime_warn "fcitx5" "$EXISTING_IME" "$_extra_warn" "$DESKTOP")
-
-  confirm_before_changes \
-    "${params.distroName} ${params.editionLabel}" \
-    "$OS_NAME" "$USER" "$TARGET_UID" "$TARGET_HOME" \
-    "$DESKTOP" "$SESSION_TYPE" "$EXISTING_IME" \
-    "$_pkg_summary" "$_cfg_summary" "$_extra_warn"
-
-  mkdir -p "$(dirname "$LOG_FILE")"
-  LOG_ENABLED=true
-  log "=== ${params.distroName} ${params.editionLabel} 한글 입력기 설치 (v$SCRIPT_VERSION) ==="
-  info "감지된 OS: $OS_NAME"
-  info "사용자: $USER (UID=$TARGET_UID, HOME=$TARGET_HOME)"
-  info "데스크톱/세션: $DESKTOP / $SESSION_TYPE | 기존 입력기: $EXISTING_IME"
-
-  # 1. pacman 패키지 설치 (KaOS Qt/KDE 전용 패키지 구성)
-  log "[1/4] fcitx5 및 한글 폰트 패키지 설치 (pacman)..."
-  if pacman -T fcitx5 fcitx5-hangul fcitx5-qt fcitx5-configtool noto-fonts-cjk >/dev/null 2>&1; then
-    ok "필수 패키지가 이미 설치되어 있어 pacman 업그레이드를 건너뜁니다"
-  else
-    pacman -Syu --needed --noconfirm fcitx5 fcitx5-hangul fcitx5-qt fcitx5-configtool noto-fonts-cjk
-  fi
-  ok "패키지 설치 완료"
-  disable_conflicting_imes "fcitx5" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
-
-  # 2. 환경변수 설정
-  log "[2/4] 환경변수 설정..."
-  write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xprofile" "false"
-  ok "환경변수 설정 완료"
-
-  # 3. Fcitx5 설정
-  log "[3/4] Fcitx5 프로필·핫키 구성..."
-  # 실행 중인 fcitx5가 종료 시 기존 프로필로 덮어쓰는 현상 방지
-  local _fcitx5_uid _fcitx5_svcs=()
-  _fcitx5_uid=$(id -u "$USER" 2>/dev/null || echo "")
-  if [[ -n "$_fcitx5_uid" && -S "/run/user/$_fcitx5_uid/bus" ]] && command -v systemctl >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then
-    local _svc
-    while IFS= read -r _svc; do
-      if [[ -n "$_svc" ]]; then
-        sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_fcitx5_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_fcitx5_uid/bus" \\
-          systemctl --user stop "$_svc" 2>/dev/null || true
-        _fcitx5_svcs+=("$_svc")
-      fi
-    done < <(sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_fcitx5_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_fcitx5_uid/bus" \\
-      systemctl --user list-units --type=service --state=running --no-legend '*fcitx5*' 2>/dev/null | awk '{print $1}' || true)
-  fi
-  if [[ -n "$_fcitx5_uid" ]] && command -v pkill >/dev/null 2>&1; then
-    pkill -u "$_fcitx5_uid" -x fcitx5 2>/dev/null || true
-  elif command -v killall >/dev/null 2>&1; then
-    killall -u "$USER" fcitx5 2>/dev/null || true
-  fi
-  if [[ -n "$_fcitx5_uid" ]] && command -v pgrep >/dev/null 2>&1; then
-    local _wi=0
-    while pgrep -u "$_fcitx5_uid" -x fcitx5 >/dev/null 2>&1 && [[ $_wi -lt 20 ]]; do
-      sleep 0.1 2>/dev/null || sleep 1
-      _wi=$((_wi + 1))
-    done
-    if pgrep -u "$_fcitx5_uid" -x fcitx5 >/dev/null 2>&1; then
-      pkill -9 -u "$_fcitx5_uid" -x fcitx5 2>/dev/null || true
-      sleep 0.2 2>/dev/null || sleep 1
-    fi
-  else
-    sleep 1
-  fi
-  local FCITX5_DIR="$TARGET_HOME/.config/fcitx5"
-  mkdir -p "$FCITX5_DIR"
-  cat > "$FCITX5_DIR/profile" <<'EOF'
-[Groups/0]
-Name=Default
-Default Layout=us
-DefaultIM=keyboard-us
-[Groups/0/Items/0]
-Name=keyboard-us
-Layout=
-[Groups/0/Items/1]
-Name=hangul
-Layout=
-[GroupOrder]
-0=Default
-EOF
-  cat > "$FCITX5_DIR/config" <<'EOF'
-[Hotkey]
-EnumerateWithTriggerKeys=True
-SkipFirst=False
-[Hotkey/TriggerKeys]
-0=Hangul
-1=Control+space
-EOF
-  chown -R "$TARGET_UID:$TARGET_GID" "$FCITX5_DIR"
-  if [[ \${#_fcitx5_svcs[@]} -gt 0 && -n "$_fcitx5_uid" && -S "/run/user/$_fcitx5_uid/bus" ]]; then
-    local _svc
-    for _svc in "\${_fcitx5_svcs[@]}"; do
-      sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_fcitx5_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_fcitx5_uid/bus" \\
-        systemctl --user start "$_svc" 2>/dev/null || true
-    done
-  fi
-
-  # 4. 자동시작
-  log "[4/4] 자동시작 등록..."
-  local ADIR="$TARGET_HOME/.config/autostart"
-  mkdir -p "$ADIR"
-  cat > "$ADIR/fcitx5.desktop" <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=Fcitx 5
-Exec=fcitx5 -d
-X-GNOME-Autostart-enabled=true
-Hidden=false
-NoDisplay=false
-EOF
-  chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
-  ok "자동시작 등록 완료"
-${KDE_VIRTUAL_KEYBOARD_SNIPPET(true)}
-
-  echo
-  echo "============================================================"
-  echo " 🎉 KaOS 설치 완료! 재로그인 필요"
-  echo " KDE: 가상 키보드(Fcitx 5) 자동 설정됨 (미적용 시 시스템설정 → 입력장치 → 가상키보드 확인)"
-  echo " 전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space"
-  echo " 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
-  echo "============================================================"
-}
-main "$@"
-`,
-
   // ─── Vanilla OS (ABRoot 불변 Debian) ───
   "vanilla": (params) => `#!/usr/bin/env bash
 # ${params.distroName} ${params.editionLabel} - 한글 입력기(fcitx5-hangul) 자동 설치
@@ -7727,7 +7583,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7892,7 +7748,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -8058,7 +7914,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }

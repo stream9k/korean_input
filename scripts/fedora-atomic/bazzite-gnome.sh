@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-bazzite-gnome.log"
 
 LOG_ENABLED=false
@@ -236,6 +236,9 @@ append_conflict_ime_warn() {
     _w=" ⚠️  참고: 기존 입력기(${_existing_ime})가 감지되었습니다. 기존 입력기가 새 입력기와 충돌할 수 있으므로 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화하겠습니다."
     if [[ "$_target_ime" != "ibus" && "${_desktop,,}" == *"gnome"* && "$_existing_ime" == *"ibus-daemon"* ]]; then
       _w="${_w}\n ℹ️  GNOME 안내: ibus-daemon 자체는 GNOME Shell 기본 기능(이모지·화상키보드·Wayland 입력) 유지를 위해 종료·차단하지 않으며, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화합니다."
+      if [[ "$_target_ime" == "fcitx5" ]]; then
+        _w="${_w}\n 💡 GNOME 경량 대안: 기본 내장 ibus-daemon을 그대로 활용해 Qt 의존성 없이 가볍게 설치하려면 웹 생성기의 'ibus-hangul' 스크립트 또는 'install.sh --ibus'를 사용할 수 있습니다."
+      fi
     fi
   fi
   if [[ -n "$_base" && -n "$_w" ]]; then
@@ -1117,7 +1120,7 @@ main() {
   SESSION_TYPE=$(detect_session_type "$USER" "$TARGET_UID")
   EXISTING_IME=$(detect_existing_ime "$TARGET_UID" "$DESKTOP")
   _ow_note=$(fcitx5_overwrite_note "$TARGET_HOME")
-  _kde_will=$(will_configure_kde "true" "$TARGET_HOME" "$DESKTOP")
+  _kde_will=$(will_configure_kde "false" "$TARGET_HOME" "$DESKTOP")
   local _kde6_wayland
   _kde6_wayland=$(is_kde6_wayland "$_kde_will" "$SESSION_TYPE")
 
@@ -1218,7 +1221,7 @@ EOF
   ok "환경변수 설정 완료"
 
   # KDE Plasma 가상 키보드(Fcitx 5) 자동 설정
-  local _kde_detected=true
+  local _kde_detected=false
   if [[ "${DESKTOP:-}" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]] || \
      [[ "${XDG_CURRENT_DESKTOP:-}" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]] || \
      { [[ -z "${DESKTOP:-}" || "${DESKTOP:-}" == "unknown" ]] && { command -v plasmashell >/dev/null 2>&1 || command -v kwin_wayland >/dev/null 2>&1 || command -v kwriteconfig6 >/dev/null 2>&1 || command -v kwriteconfig5 >/dev/null 2>&1 || [[ -f "$TARGET_HOME/.config/kwinrc" ]]; }; }; then

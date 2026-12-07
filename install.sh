@@ -191,7 +191,7 @@ fi
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
+SCRIPT_VERSION="1.9.1"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
@@ -927,8 +927,8 @@ print_preflight_summary_and_confirm() {
       case "$family" in
         debian-family)
           pkg_summary=$(msg \
-            "   - apt-get update 실행 후 레거시 fcitx(4.x) 제거 및 autoremove --purge\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt, fcitx5-configtool,\n     fcitx5-frontend-gtk3/gtk4/qt5/qt6, fonts-noto-cjk" \
-            "   - apt-get update, purge legacy fcitx(4.x) + autoremove --purge\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt, fcitx5-configtool,\n     fcitx5-frontend-gtk3/gtk4/qt5/qt6, fonts-noto-cjk")
+            "   - apt-get update 실행 후 레거시 fcitx(4.x) 제거 및 autoremove --purge\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt,\n     fcitx5-frontend-gtk3/gtk4/qt5/qt6, fonts-noto-cjk" \
+            "   - apt-get update, purge legacy fcitx(4.x) + autoremove --purge\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt,\n     fcitx5-frontend-gtk3/gtk4/qt5/qt6, fonts-noto-cjk")
           cfg_summary=$(msg \
             "   - im-config -n fcitx5 적용 및 데스크톱 단축키 충돌 해제(gsettings)\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, $target_home/.xsessionrc\n   - $target_home/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록" \
             "   - Run im-config -n fcitx5 and clear desktop input-source shortcut conflicts (gsettings)\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, $target_home/.xsessionrc\n   - $target_home/.config/autostart/fcitx5.desktop and one-shot first-login guide")
@@ -943,14 +943,6 @@ print_preflight_summary_and_confirm() {
           cfg_summary=$(msg \
             "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop, systemctl --user enable fcitx5\n   - 첫 로그인 1회 안내 등록" \
             "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop, systemctl --user enable fcitx5\n   - One-shot first-login guide")
-          ;;
-        kaos)
-          pkg_summary=$(msg \
-            "   - pacman -Syu --needed: fcitx5, fcitx5-hangul, fcitx5-qt, fcitx5-configtool, noto-fonts-cjk (미설치 시 부분 업그레이드 방지)" \
-            "   - pacman -Syu --needed: fcitx5, fcitx5-hangul, fcitx5-qt, fcitx5-configtool, noto-fonts-cjk (if missing; prevents partial upgrades)")
-          cfg_summary=$(msg \
-            "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록" \
-            "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop and one-shot first-login guide")
           ;;
         steamos)
           pkg_summary=$(msg \
@@ -1107,6 +1099,13 @@ print_preflight_summary_and_confirm() {
             " ${ICO_INFO} GNOME 안내: ibus-daemon 자체는 GNOME Shell 기본 기능(이모지·화상키보드·Wayland 입력) 유지를 위해 종료·차단하지 않으며, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화합니다." \
             " ${ICO_INFO} GNOME Note: ibus-daemon itself is kept running for GNOME Shell stability (emoji, OSK, Wayland input); only the ibus-hangul input source, engine, environment variables, and shortcut conflicts will be disabled.")
           extra_warn+="\n$gnome_ibus_note"
+          if [[ "$CAN_USE_IBUS" == "true" ]]; then
+            local gnome_ibus_tip
+            gnome_ibus_tip=$(msg \
+              " ${ICO_TIP} GNOME 경량 대안: 기본 내장 ibus-daemon을 그대로 활용해 Qt 의존성 없이 가볍게 설치하려면 아래 확인 프롬프트에서 'ibus'를 입력하세요." \
+              " ${ICO_TIP} GNOME Lightweight Option: To reuse GNOME's built-in ibus-daemon without extra Qt dependencies, type 'ibus' at the prompt below.")
+            extra_warn+="\n$gnome_ibus_tip"
+          fi
         fi
       fi
     fi
@@ -1282,6 +1281,8 @@ detect_family() {
       echo "kaos"; return ;;
     altlinux)
       echo "alt"; return ;;
+    pclinuxos|magos|pclone)
+      echo "mandriva-family"; return ;;
   esac
   if [[ -f /etc/altlinux-release ]]; then
     echo "alt"; return
@@ -1494,7 +1495,11 @@ ensure_wm_config_snippet() {
     if [[ -n "$default_src" && -f "$default_src" ]]; then
       cp "$default_src" "$cfg_path"
     else
-      [[ "$make_exec" == "true" ]] && printf '#!/bin/sh\n' > "$cfg_path" || touch "$cfg_path"
+      if [[ "$make_exec" == "true" ]]; then
+        printf '#!/bin/sh\n' > "$cfg_path"
+      else
+        touch "$cfg_path"
+      fi
     fi
   fi
 
@@ -2070,10 +2075,21 @@ clear_desktop_shortcut_conflicts() {
       )
       ;;
     *XFCE*|*xfce*)
-      cmds=(
-        "org.xfce.keyboard-shortcuts.commands.custom '<Super>space' ''"
-        "org.xfce.keyboard-shortcuts.commands.custom '<Shift><Super>space' ''"
-      )
+      if command -v xfconf-query >/dev/null 2>&1; then
+        local _xf_prop
+        for _xf_prop in '/commands/custom/<Super>space' '/commands/custom/<Shift><Super>space'; do
+          if [[ -S "/run/user/$uid/bus" ]] && command -v sudo >/dev/null 2>&1; then
+            local _xf_bus="unix:path=/run/user/$uid/bus"
+            if sudo -u "$user" DBUS_SESSION_BUS_ADDRESS="$_xf_bus" xfconf-query -c xfce4-keyboard-shortcuts -p "$_xf_prop" >/dev/null 2>&1; then
+              sudo -u "$user" DBUS_SESSION_BUS_ADDRESS="$_xf_bus" xfconf-query -c xfce4-keyboard-shortcuts -p "$_xf_prop" -r >/dev/null 2>&1 || true
+            fi
+          else
+            run_as_user_sh "$user" "if xfconf-query -c xfce4-keyboard-shortcuts -p '$_xf_prop' >/dev/null 2>&1; then xfconf-query -c xfce4-keyboard-shortcuts -p '$_xf_prop' -r >/dev/null 2>&1 || true; fi" 2>/dev/null || true
+          fi
+        done
+      fi
+      ok "$(msg "데스크톱 단축키 충돌 해제 완료 ($desktop)" "Cleared desktop shortcut conflicts ($desktop)")"
+      return
       ;;
     *MATE*|*mate*)
       cmds=(
@@ -2877,6 +2893,20 @@ main() {
     exit 0
   fi
 
+  if [[ "$FAMILY" == "kaos" ]]; then
+    echo
+    echo "============================================================"
+    if [[ "$IS_KO" == "true" ]]; then
+      echo " ${ICO_INFO} KaOS 공식 저장소 및 KCP에는 fcitx5-hangul / ibus-hangul 패키지가 제공되지 않아 자동 설치가 지원되지 않습니다."
+      echo " ${ICO_ARROW} 한글 글꼴은 'sudo pacman -S noto-fonts'로 설치할 수 있으며, 한글 입력은 fcitx5-hangul 소스 빌드 또는 KDE 시스템 설정의 키보드 레이아웃을 이용하세요."
+    else
+      echo " ${ICO_INFO} KaOS official repositories and KCP do not ship fcitx5-hangul or ibus-hangul, so automatic IME installation is not supported."
+      echo " ${ICO_ARROW} You can install Korean fonts with 'sudo pacman -S noto-fonts', and configure Korean input via building fcitx5-hangul from source or KDE keyboard layouts."
+    fi
+    echo "============================================================"
+    exit 0
+  fi
+
   if [[ "${ID:-}" =~ ^[Aa][Nn][Tt][Ii][Xx]$ || "${PRETTY_NAME:-}" == *antiX* || -f /etc/antix-version ]]; then
     IS_ANTIX="true"
   fi
@@ -3007,6 +3037,7 @@ main() {
   local TARGET_USER TARGET_HOME TARGET_UID TARGET_GID DESKTOP SESSION_TYPE EXISTING_IME MANDRIVA_PKG_MGR=""
   TARGET_USER=$(detect_user)
   TARGET_HOME=$(getent passwd "$TARGET_USER" 2>/dev/null | cut -d: -f6 || awk -F: -v u="$TARGET_USER" '$1==u {print $6}' /etc/passwd)
+  [[ -n "$TARGET_HOME" && -d "$TARGET_HOME" ]] || err "$(msg "대상 사용자($TARGET_USER)의 홈 디렉터리를 찾을 수 없습니다." "Could not resolve home directory for target user ($TARGET_USER).")"
   TARGET_UID=$(id -u "$TARGET_USER")
   TARGET_GID=$(id -g "$TARGET_USER")
   DESKTOP=$(detect_desktop "$TARGET_USER")
@@ -3074,7 +3105,7 @@ main() {
         fcitx-frontend-all fcitx-frontend-gtk2 fcitx-frontend-gtk3 fcitx-frontend-qt5 2>/dev/null || true
       apt-get autoremove --purge -y -qq
       apt-get install -y -qq \
-        fcitx5 fcitx5-hangul fcitx5-config-qt fcitx5-configtool \
+        fcitx5 fcitx5-hangul fcitx5-config-qt \
         fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 \
         fcitx5-frontend-qt5 fcitx5-frontend-qt6 \
         im-config fonts-noto-cjk
@@ -3123,26 +3154,6 @@ main() {
       if [[ "$CUTEFISH_WAYLAND" != "true" ]]; then
         run_as_user_sh "$TARGET_USER" "XDG_RUNTIME_DIR=/run/user/$TARGET_UID systemctl --user enable fcitx5 2>/dev/null || true" || true
       fi
-      ;;
-
-    kaos)
-      log "$(msg "[1/4] fcitx5 및 한글 폰트 패키지 설치 (KaOS pacman)..." "[1/4] Installing fcitx5 + Korean fonts (KaOS pacman)...")"
-      if pacman -T fcitx5 fcitx5-hangul fcitx5-qt fcitx5-configtool noto-fonts-cjk >/dev/null 2>&1; then
-        ok "$(msg "필수 패키지가 이미 설치되어 있어 pacman 업그레이드를 건너뜁니다" "Required packages are already installed; skipping pacman upgrade")"
-      else
-        pacman -Syu --needed --noconfirm fcitx5 fcitx5-hangul fcitx5-qt fcitx5-configtool noto-fonts-cjk
-      fi
-      ok "$(msg "패키지 설치 완료" "Packages installed")"
-      disable_conflicting_imes "fcitx5" "$TARGET_USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP"
-
-      log "$(msg "[2/4] 환경변수 설정..." "[2/4] Configuring environment variables...")"
-      write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$KDE6_WAYLAND" "$TARGET_HOME/.xprofile"
-
-      log "$(msg "[3/4] Fcitx5 프로필·핫키 구성..." "[3/4] Configuring Fcitx5 profile and hotkeys...")"
-      write_fcitx5_user_config "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
-
-      log "$(msg "[4/4] 자동시작 등록..." "[4/4] Registering autostart...")"
-      write_autostart_fcitx5 "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
       ;;
 
     steamos)

@@ -4,8 +4,8 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.8.2"
-LOG_FILE="/var/log/install-ibus-ibus-arch.log"
+SCRIPT_VERSION="1.9.1"
+LOG_FILE="/var/log/install-ibus-arch.log"
 
 LOG_ENABLED=false
 AUTO_YES=false
@@ -236,6 +236,9 @@ append_conflict_ime_warn() {
     _w=" ⚠️  참고: 기존 입력기(${_existing_ime})가 감지되었습니다. 기존 입력기가 새 입력기와 충돌할 수 있으므로 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화하겠습니다."
     if [[ "$_target_ime" != "ibus" && "${_desktop,,}" == *"gnome"* && "$_existing_ime" == *"ibus-daemon"* ]]; then
       _w="${_w}\n ℹ️  GNOME 안내: ibus-daemon 자체는 GNOME Shell 기본 기능(이모지·화상키보드·Wayland 입력) 유지를 위해 종료·차단하지 않으며, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화합니다."
+      if [[ "$_target_ime" == "fcitx5" ]]; then
+        _w="${_w}\n 💡 GNOME 경량 대안: 기본 내장 ibus-daemon을 그대로 활용해 Qt 의존성 없이 가볍게 설치하려면 웹 생성기의 'ibus-hangul' 스크립트 또는 'install.sh --ibus'를 사용할 수 있습니다."
+      fi
     fi
   fi
   if [[ -n "$_base" && -n "$_w" ]]; then
@@ -1129,11 +1132,16 @@ detect_ibus_family() {
     echo "opensuse-transactional"; return
   fi
   if [[ "$_id" == "kaos" ]]; then
-    err "KaOS는 KDE/Qt 전용 배포판으로 공식 ibus-hangul을 지원하지 않습니다. Fcitx5 스크립트 사용을 권장합니다."
+    err "KaOS 공식 저장소에 ibus-hangul 및 fcitx5-hangul 패키지가 제공되지 않아 자동 설치가 지원되지 않습니다. 한글 글꼴만 필요하면 'sudo pacman -S noto-fonts'를 실행하세요."
   fi
   if [[ "$_id" == "altlinux" || -f /etc/altlinux-release ]]; then
     err "ALT Linux는 Fcitx5 스크립트 사용을 권장합니다."
   fi
+  case "$_id" in
+    mageia|openmandriva*|pclinuxos|magos|pclone)
+      err "Mandriva 계열(${_id})은 전용 스크립트(scripts/mandriva-family/) 또는 만능 install.sh 사용을 권장합니다."
+      ;;
+  esac
   if command -v pacman >/dev/null 2>&1; then
     echo "arch"; return
   fi
@@ -1183,18 +1191,15 @@ main() {
       _need_reboot=true
       _pkg_summary="   - abroot pkg add: ibus, ibus-hangul, im-config, fonts-noto-cjk"
       _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xsessionrc\n   - 첫 로그인 1회 안내 팝업 등록"
-      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xsessionrc\n   - 첫 로그인 1회 안내 팝업 등록"
       _extra_warn=" ⚠️  참고: 불변 OS(ABRoot)이므로 설치 완료 후 반드시 재부팅이 필요합니다."
       ;;
     fedora)
       _pkg_summary="   - dnf install: ibus, ibus-hangul, ibus-setup, google-noto-sans-cjk-ttc-fonts (또는 google-noto-cjk-fonts)"
       _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - alternatives --set xinputrc (ibus.conf 있는 경우), systemctl --user enable ibus / disable fcitx5\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.bash_profile (또는 ~/.profile)\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 팝업 등록"
-      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - alternatives --set xinputrc (ibus.conf 있는 경우), systemctl --user enable ibus / disable fcitx5\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.bash_profile (또는 ~/.profile)\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 팝업 등록"
       ;;
     fedora-atomic)
       _need_reboot=true
       _pkg_summary="   - rpm-ostree install --idempotent --allow-inactive: ibus, ibus-hangul, ibus-setup, google-noto-sans-cjk-ttc-fonts"
-      _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.bash_profile (또는 ~/.profile)\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 팝업 등록"
       _cfg_summary="   - ibus write-cache 및 GNOME 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\n   - $TARGET_HOME/.config/environment.d/ibus.conf, ~/.bash_profile (또는 ~/.profile)\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 팝업 등록"
       _extra_warn=" ⚠️  참고: 불변 OS(rpm-ostree)이므로 설치 완료 후 반드시 재부팅이 필요합니다."
       ;;
@@ -1560,7 +1565,11 @@ EOF
       if [[ -n "$_src" && -f "$_src" ]]; then
         cp "$_src" "$_p"
       else
-        [[ "$_exec" == "true" ]] && printf '#!/bin/sh\n' > "$_p" || touch "$_p"
+        if [[ "$_exec" == "true" ]]; then
+          printf '#!/bin/sh\n' > "$_p"
+        else
+          touch "$_p"
+        fi
       fi
     fi
     if ! grep -qE '^[[:space:]]*(exec(-once)?[[:space:]]*(=[[:space:]]*)?(--no-startup-id[[:space:]]+)?|(/usr(/local)?/bin/)?)ibus-daemon([[:space:]]|$)' "$_p" 2>/dev/null; then
@@ -1617,7 +1626,7 @@ MSG="🎉 ibus-hangul (GNOME 친화 대안 입력기) 한글 입력기(ibus-hang
 
 ⌨️  전환: Ctrl+Space 또는 한/영 키
 ⚙️  설정: ibus-setup (GNOME: 설정 → 키보드 → 입력 소스)
-📝 로그: /var/log/install-ibus-ibus-arch.log
+📝 로그: /var/log/install-ibus-arch.log
 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증) 참고
 
 (💡 이 안내창은 재부팅 후 1회만 표시되며 자동으로 삭제됩니다.)"

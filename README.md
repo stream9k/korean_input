@@ -48,7 +48,7 @@ sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh
 
 ## 📌 주요 배포판별 전용 명령어
 
-자동 감지 대신 특정 배포판 전용 스크립트를 바로 실행하려면 아래 명령어를 사용하세요. (전체 20개 패밀리, 199개 스크립트 지원)
+자동 감지 대신 특정 배포판 전용 스크립트를 바로 실행하려면 아래 명령어를 사용하세요. (전체 19개 패밀리, 199개 스크립트 지원)
 
 | 배포판 | 데스크톱 / 에디션 | 입력기 | 전용 원라인 명령어 |
 |:---|:---|:---|:---|
@@ -78,9 +78,9 @@ sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh
 * **openSUSE 계열 (9개)**: Tumbleweed, Leap, MicroOS, Slowroll, Aeon 등
 * **NixOS 계열 (7개)**: GNOME, KDE, Hyprland, Sway, Minimal, GLF OS, Nixbook
 * **엔터프라이즈 RHEL 계열 (5개)**: RHEL, Rocky Linux, AlmaLinux, CentOS Stream, Oreon (`ibus-hangul` 표준 구성)
-* **독립/경량 배포판 (24개)**: Void Linux, Alpine Linux, Solus, Gentoo, Mageia, KaOS, Guix 등
+* **독립/경량 배포판 (23개)**: Void Linux, Alpine Linux, Solus, Gentoo, Mageia, Guix 등
 * **fcitx5-hangul 강제 선택 범용 입력기 (4개)**: 표준 `fcitx5-hangul` 계열별 범용 스크립트 (Debian/Ubuntu, Fedora, Arch, openSUSE — IBus 기본 배포판에서도 강제 전환 가능)
-* **ibus-hangul 대안 입력기 (4개)**: GNOME 친화 `ibus-hangul` 범용 스크립트 (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE)
+* **ibus-hangul 대안 입력기 (5개)**: GNOME 친화 `ibus-hangul` 범용 스크립트 (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, Alpine)
 * **kime 대안 입력기 (4개)**: Rust 기반의 `kime` 전용 스크립트 (Debian, Fedora/RHEL(EL 소스 빌드), Arch, openSUSE)
 
 </details>
@@ -176,7 +176,7 @@ sudo bash install.sh
 * **`generate_scripts.js` & `scripts/`**: `js/data.js`·`js/templates.js`를 기반으로 `scripts/<family>/` 아래 199개 배포판별 `.sh` / `.nix` 파일을 일괄 생성
 
 <details>
-<summary>📋 20개 패밀리별 구현 차이 및 미지원 OS 40종 기준 펼치기</summary>
+<summary>📋 19개 패밀리별 구현 차이 및 미지원 OS 41종 기준 펼치기</summary>
 
 ### 스크립트 패밀리별 핵심 구현 차이
 
@@ -195,7 +195,6 @@ sudo bash install.sh
 | **solus** | Solus (Budgie/GNOME/KDE/Xfce) | `eopkg` | 수동 (환경변수 + autostart) | `/etc/environment` + `~/.config/environment.d/` | Solus 전용 패키지명 적용 |
 | **gentoo** | Gentoo (OpenRC/systemd), Calculate Linux, CalamaroOS | `emerge` | 수동 (환경변수 + autostart) | `/etc/environment` + `~/.xprofile` | `app-i18n/fcitx:5` 슬롯 지정 설치 |
 | **mandriva-family** | Mageia, OpenMandriva, PCLinuxOS, MagOS | `dnf`/`urpmi`/`apt-get` | 수동 (환경변수 + autostart) | `/etc/environment` + `~/.xprofile` | 패키지 관리자 자동 분기 |
-| **kaos** | KaOS | `pacman` | 수동 (환경변수 + autostart) | `/etc/environment` + `~/.config/environment.d/` | KDE/Qt 전용 패키지(`fcitx5-gtk` 제외) |
 | **vanilla** | Vanilla OS 2 Orchid | `abroot` | 환경변수 + autostart | `~/.config/environment.d/fcitx5.conf` | ABRoot 불변 Debian, 설치 후 **재부팅 필수** |
 | **alt** | ALT Linux | `apt-get` (`apt-rpm`) | 수동 (환경변수 + autostart) | `/etc/environment` + `~/.xprofile` | `apt-rpm` 패키지 구성 적용 |
 | **guix** | Guix System | `guix` | 수동 (`guix install`) | `~/.bash_profile` (`GUIX_PROFILE`) | GNU Guix 사용자 프로필 설치 및 `config.scm` 안내 |
@@ -203,10 +202,10 @@ sudo bash install.sh
 | **ibus** | 전체 (GNOME 친화 대안) | 각자 | `im-config` / `gsettings` / `alternatives` | `~/.config/environment.d/ibus.conf` | GNOME 통합 친화 대안, Debian/Fedora/Arch/openSUSE 범용 분기 |
 | **kime** | 전체 (대안) | 각자 | 수동 | `~/.config/environment.d/kime.conf` | Rust 기반, Wayland 네이티브, AUR/COPR/.deb/zypper/EL 소스 빌드 분기 |
 
-### 제외(미지원) 대상 40종 및 사유
+### 제외(미지원) 대상 41종 및 사유
 * **비리눅스 (12종)**: FreeBSD, GhostBSD, NetBSD, OpenBSD, MidnightBSD, SmartOS, OpenIndiana, ChromeOS, FydeOS, ReactOS, Haiku, CalyxOS
 * **특수 목적/서버/NAS/유틸리티 리눅스 (12종)**: Talos, ZimaOS, Tails, HAOS(Home Assistant OS), umbrelOS, StartOS, TrueNAS, ShredOS, Clonezilla, Flatcar, Univention, Koozali
-* **자동 스크립트 부적합/독자 빌드 데스크톱 (16종)**: Puppy Linux, EasyOS, Tiny Core, 4MLinux, Slackware, PorteuX, Zenwalk, AUSTRUMI, Slackel, T2 Linux, Nitrux(apt 제거 불변 구조), aerynOS(알파 단계 `moss`), GNOME OS, KDE Linux(개발용 Nightly 이미지), MocaccinoOS(`luet` 레이어 미비), Netdeep
+* **자동 스크립트 부적합/독자 빌드 데스크톱 (17종)**: Puppy Linux, EasyOS, Tiny Core, 4MLinux, Slackware, PorteuX, Zenwalk, AUSTRUMI, Slackel, T2 Linux, Nitrux(apt 제거 불변 구조), aerynOS(알파 단계 `moss`), GNOME OS, KDE Linux(개발용 Nightly 이미지), MocaccinoOS(`luet` 레이어 미비), Netdeep, KaOS(공식 저장소 `fcitx5-hangul`/`ibus-hangul` 미제공)
 
 </details>
 
