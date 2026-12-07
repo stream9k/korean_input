@@ -56,7 +56,7 @@ const OPENBOX_GUIDE_AUTOSTART_SNIPPET = `
 if [ -x "$HOME/.local/bin/hangul-first-login-guide.sh" ]; then
   "$HOME/.local/bin/hangul-first-login-guide.sh" &
 fi'
-  local _ex_g='sh -c '\''[ -x "$HOME/.local/bin/hangul-first-login-guide.sh" ] && "$HOME/.local/bin/hangul-first-login-guide.sh"'\'''
+  local _ex_g='sh -c '\\''[ -x "$HOME/.local/bin/hangul-first-login-guide.sh" ] && "$HOME/.local/bin/hangul-first-login-guide.sh"'\\'''
   _ensure_wm_guide_line "openbox" ".config/openbox/autostart" "/etc/xdg/openbox/autostart" "$_sh_g" "false"
   _ensure_wm_guide_line "bspwm" ".config/bspwm/bspwmrc" "/usr/share/doc/bspwm/examples/bspwmrc" "$_sh_g" "true"
   _ensure_wm_guide_line "sway" ".config/sway/config" "/etc/sway/config" "# One-shot Korean input first-login guide
@@ -2456,7 +2456,7 @@ const SCRIPT_TEMPLATES = {
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2712,7 +2712,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -2901,7 +2901,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3095,7 +3095,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3413,7 +3413,7 @@ ${step4Note}
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3947,7 +3947,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="${getIbusLogFile(params.scriptId)}"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -4431,7 +4431,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-kime-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5658,7 +5658,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5811,7 +5811,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5988,7 +5988,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6124,7 +6124,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6295,7 +6295,7 @@ main "$@"
 
 set -eu
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="${logFile}"
 ${PREFLIGHT_COMMON_SH}
 SELECTED_IME="${defaultIme}"
@@ -7066,7 +7066,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7231,7 +7231,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7398,7 +7398,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7583,7 +7583,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7748,7 +7748,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7914,7 +7914,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }

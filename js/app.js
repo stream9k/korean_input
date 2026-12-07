@@ -24,6 +24,7 @@ const FORCE_IME_KEYS = new Set(["fcitx5", "ibus", "kime"]);
 const I18N = {
   ko: {
     pageTitle: "리눅스 한글 입력기 자동 설치 스크립트 생성기",
+    metaDescription: "리눅스 배포판별 한글 입력기(fcitx5-hangul, ibus-hangul, kime)와 Noto CJK 한글 폰트를 한 줄 명령어로 자동 설치하는 스크립트 생성기입니다.",
     heroTitle: "한글 입력기 자동 설치 스크립트",
     shortUrlTitle: "단축 주소",
     heroTitleTooltip: "초기 화면으로 돌아가기",
@@ -63,6 +64,9 @@ const I18N = {
     altKeyTipBody: "일부 노트북이나 키보드에서 오른쪽 Alt 키가 브라우저 메뉴 단축키(Alt)와 한/영 전환을 동시에 호출할 수 있습니다.<br><strong>해결 방법:</strong> 설정 → 키보드 → 키바인딩 (또는 레이아웃) → <strong>키보드 옵션 설정</strong> 체크 → <strong>한국어 한/영키 한자키</strong> → <strong>오른쪽 ALT키를 한/영키로 만들기</strong> 체크 후 적용하세요.",
     step4Title: "📚 지원 현황 확인 후 선택 / 입력기 강제 선택",
     forceImeOptgroup: "── ⌨️ 입력기 강제 선택 (배포판 무관 범용/대안 입력기) ──",
+    optgroupPopular: "── 200위권 인기 데스크톱 ──",
+    optgroupGeneric: "── 기타 / 기반 배포판 직접 선택 (Generic Base) ──",
+    defaultScriptTitle: "스크립트 제목",
     forceImeSectionTitle: "⌨️ 입력기 강제 선택 (배포판 무관 범용/대안 입력기)",
     forceImeSectionDesc: "배포판별 기본 입력기 대신 원하는 한글 입력기를 직접 지정해 설치할 수 있습니다.",
     forceImeTag: "입력기 강제 선택",
@@ -90,6 +94,15 @@ const I18N = {
     thLicense: "라이선스",
     thSource: "출처",
     footerMeta: "MIT License · 커뮤니티 기여 환영",
+    refDescs: [
+      "Linux Mint Cinnamon fcitx5 완전 마이그레이션 (가장 완성도 높음)",
+      "LMDE 7 / 데비안 계열 fcitx5 설치 스크립트 모음",
+      "Fedora 42 KDE Plasma fcitx5 설정 가이드 + install-fcitx5.sh",
+      "크로스 디스트로 치트시트 + kime 대안 소개",
+      "fcitx5-hangul 공식 설정 문서 (환경변수, 프로필, 핫키)",
+      "Fedora 공식 패키지 목록 및 alternatives 설정 방식",
+      "omarchy-setup-input-hangul - D-Bus로 fcitx5 엔진 동적 추가 방식"
+    ],
     badges: { verified: "검증됨 ✅", beta: "베타 ⚠️", experimental: "실험적 🧪", unknown: "알 수 없음 ⚠️" },
     infoLabels: { distro: "배포판", base: "베이스", pkgMgr: "패키지 관리자", imConfig: "입력기 설정", edition: "에디션", scriptId: "스크립트 ID" },
     nixOnelinerLabel: "NixOS 적용 방법 (/etc/nixos/configuration.nix 병합):",
@@ -116,6 +129,7 @@ const I18N = {
   },
   en: {
     pageTitle: "Linux Korean Input Method Auto-Installer Generator",
+    metaDescription: "Generate one-line Linux Korean input method (fcitx5-hangul, ibus-hangul, kime) and Noto CJK font installation scripts for 199 distros and desktop editions.",
     heroTitle: "Linux Korean Input Method Installer",
     shortUrlTitle: "Short URL",
     heroTitleTooltip: "Reset to home",
@@ -155,6 +169,9 @@ const I18N = {
     altKeyTipBody: "On some laptops or US keyboards, Right Alt triggers the browser menu bar while toggling Korean.<br><strong>Fix:</strong> Settings → Keyboard → Keybindings (or Layout) → <strong>Keyboard Options</strong> → <strong>Korean Hangul/Hanja keys</strong> → check <strong>Make Right Alt a Hangul key</strong> → Apply.",
     step4Title: "📚 Select by Support Status / Force Input Method",
     forceImeOptgroup: "── ⌨️ Force Input Method (Universal / Alternative IMEs) ──",
+    optgroupPopular: "── Top 200 Popular Desktops ──",
+    optgroupGeneric: "── Other / Generic Base Distros ──",
+    defaultScriptTitle: "Script Title",
     forceImeSectionTitle: "⌨️ Force Input Method (Distro-Independent Universal / Alternative IMEs)",
     forceImeSectionDesc: "Directly install a specific Korean input method instead of the distro default.",
     forceImeTag: "Force IME",
@@ -182,6 +199,15 @@ const I18N = {
     thLicense: "License",
     thSource: "Source",
     footerMeta: "MIT License · Community Contributions Welcome",
+    refDescs: [
+      "Complete Linux Mint Cinnamon fcitx5 migration (most thorough reference)",
+      "LMDE 7 / Debian-family fcitx5 installation script collection",
+      "Fedora 42 KDE Plasma fcitx5 setup guide + install-fcitx5.sh",
+      "Cross-distro cheatsheet + kime alternative overview",
+      "Official fcitx5-hangul configuration docs (env vars, profile, hotkeys)",
+      "Official Fedora package list and alternatives configuration guide",
+      "omarchy-setup-input-hangul — dynamic fcitx5 engine registration via D-Bus"
+    ],
     badges: { verified: "Verified ✅", beta: "Beta ⚠️", experimental: "Experimental 🧪", unknown: "Unknown ⚠️" },
     infoLabels: { distro: "Distro", base: "Base", pkgMgr: "Package Manager", imConfig: "IM Config", edition: "Edition", scriptId: "Script ID" },
     nixOnelinerLabel: "NixOS Setup (Merge into /etc/nixos/configuration.nix):",
@@ -256,6 +282,7 @@ function tLabel(str) {
     .replaceAll("GNOME 네이티브 통합 / 대안 입력기", "GNOME-native Integration / Alternative IME")
     .replaceAll("kime (Rust 기반 경량 입력기)", "kime (Lightweight Rust IME)")
     .replaceAll("Wayland 네이티브 대안 입력기", "Wayland-native Alternative IME")
+    .replaceAll("(steamos-readonly 해제)", "(steamos-readonly disabled)")
     .replaceAll("소스 빌드(EL)", "Source Build (EL)")
     .replaceAll("(소스 빌드)", "(Source Build)")
     .replaceAll("Ubuntu/Debian 주요 파생", "Ubuntu/Debian Derivatives")
@@ -313,6 +340,8 @@ function applyTranslations() {
   const t = I18N[currentLang];
   document.documentElement.lang = currentLang;
   document.title = t.pageTitle;
+  const metaDesc = document.getElementById("metaDescription");
+  if (metaDesc && t.metaDescription) metaDesc.setAttribute("content", t.metaDescription);
 
   document.getElementById("btnLangKo").classList.toggle("active", currentLang === "ko");
   document.getElementById("btnLangEn").classList.toggle("active", currentLang === "en");
@@ -342,6 +371,10 @@ function applyTranslations() {
   const hintEl = document.getElementById("editionHintText");
   if (hintEl) hintEl.textContent = currentLang === "en" ? "Click your desktop environment" : "원하시는 데스크톱을 클릭하세요";
 
+  const optgroupPopular = document.getElementById("optgroupPopular");
+  if (optgroupPopular) optgroupPopular.label = t.optgroupPopular;
+  const optgroupGeneric = document.getElementById("optgroupGeneric");
+  if (optgroupGeneric) optgroupGeneric.label = t.optgroupGeneric;
   const optgroupForceIme = document.getElementById("optgroupForceIme");
   if (optgroupForceIme) optgroupForceIme.label = t.forceImeOptgroup;
 
@@ -374,10 +407,16 @@ function applyTranslations() {
   document.getElementById("step4Title").textContent = t.step4Title;
   const legTitle = document.getElementById("legendTitle");
   if (legTitle) legTitle.textContent = currentLang === "en" ? "Status Legend:" : "색상 / 상태 구분:";
+  const legVBadge = document.getElementById("legendVerifiedBadge");
+  if (legVBadge) legVBadge.textContent = t.badges.verified;
   const legV = document.getElementById("legendVerifiedDesc");
   if (legV) legV.textContent = currentLang === "en" ? "Most stable & recommended" : "가장 안정적인 권장 환경";
+  const legBBadge = document.getElementById("legendBetaBadge");
+  if (legBBadge) legBBadge.textContent = t.badges.beta;
   const legB = document.getElementById("legendBetaDesc");
   if (legB) legB.textContent = currentLang === "en" ? "Standard reliable" : "표준 신뢰 단계";
+  const legEBadge = document.getElementById("legendExpBadge");
+  if (legEBadge) legEBadge.textContent = t.badges.experimental;
   const legE = document.getElementById("legendExpDesc");
   if (legE) legE.textContent = currentLang === "en" ? "Manual setup / special" : "수동 설정/특수 환경";
   const legImeBadge = document.getElementById("legendImeBadge");
@@ -414,9 +453,18 @@ function applyTranslations() {
   document.getElementById("thLicense").textContent = t.thLicense;
   document.getElementById("thSource").textContent = t.thSource;
   document.getElementById("footerMeta").textContent = t.footerMeta;
+  if (Array.isArray(t.refDescs)) {
+    document.querySelectorAll("[data-ref-desc]").forEach(el => {
+      const idx = Number(el.dataset.refDesc);
+      if (Number.isInteger(idx) && t.refDescs[idx]) el.textContent = t.refDescs[idx];
+    });
+  }
 
   if (!distroSelect.value) {
     editionSelect.innerHTML = `<option id="editionPlaceholderOpt" value="">${t.editionPlaceholderFirst}</option>`;
+    if (scriptTitle) scriptTitle.textContent = t.defaultScriptTitle;
+    if (downloadBtn) downloadBtn.textContent = t.downloadLabel("sh");
+    if (onelinerLabel) onelinerLabel.textContent = t.shOnelinerLabel;
   } else if (currentDistro) {
     const savedEd = currentEdition;
     editionSelect.innerHTML = `<option id="editionPlaceholderOpt" value="">${t.editionPlaceholder}</option>`;
@@ -608,7 +656,7 @@ function generateScript() {
   scriptInfo.innerHTML = `
     <div class="info-item"><span class="info-label">${t.infoLabels.distro}</span><span class="info-value">${tLabel(currentDistro.name)}</span></div>
     <div class="info-item"><span class="info-label">${t.infoLabels.base}</span><span class="info-value">${tLabel(currentDistro.base)}</span></div>
-    <div class="info-item"><span class="info-label">${t.infoLabels.pkgMgr}</span><span class="info-value">${currentDistro.pkgMgr}</span></div>
+    <div class="info-item"><span class="info-label">${t.infoLabels.pkgMgr}</span><span class="info-value">${tLabel(currentDistro.pkgMgr)}</span></div>
     <div class="info-item"><span class="info-label">${t.infoLabels.imConfig}</span><span class="info-value">${tLabel(currentDistro.imConfig)}</span></div>
     <div class="info-item"><span class="info-label">${t.infoLabels.edition}</span><span class="info-value">${tLabel(ed.label)}</span></div>
     <div class="info-item"><span class="info-label">${t.infoLabels.scriptId}</span><span class="info-value">${scriptId}</span></div>
@@ -683,6 +731,19 @@ function copyAutoOneliner() {
   copyTextToClipboard(cmd, t.toastAutoCopied, t.toastCopyFail);
 }
 
+function triggerDownloadLink(href, filename, revokeAfterMs = 0) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = filename;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  if (revokeAfterMs > 0) {
+    setTimeout(() => URL.revokeObjectURL(href), revokeAfterMs);
+  }
+}
+
 function downloadAutoInstaller() {
   const t = I18N[currentLang];
   const rawUrl = `https://raw.githubusercontent.com/${GITHUB_REPO}/main/install.sh`;
@@ -691,17 +752,10 @@ function downloadAutoInstaller() {
     return res.blob();
   }).then(blob => {
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "install.sh";
-    a.click();
-    URL.revokeObjectURL(url);
+    triggerDownloadLink(url, "install.sh", 1500);
     showToast(t.toastAutoDownloaded);
   }).catch(() => {
-    const a = document.createElement("a");
-    a.href = location.protocol === "file:" ? "install.sh" : rawUrl;
-    a.download = "install.sh";
-    a.click();
+    triggerDownloadLink(location.protocol === "file:" ? "install.sh" : rawUrl, "install.sh");
     showToast(t.toastAutoRequested);
   });
 }
@@ -716,9 +770,12 @@ function copyScript() {
   copyTextToClipboard(scriptContent.textContent, t.toastScriptCopied, t.toastCopyFail);
 }
 
+const SORTED_KOREAN_ALIASES = Object.entries(KOREAN_ALIASES)
+  .sort((a, b) => b[0].length - a[0].length);
+
 function expandSearchQuery(raw) {
   let q = raw.trim().toLowerCase();
-  for (const [ko, en] of Object.entries(KOREAN_ALIASES)) {
+  for (const [ko, en] of SORTED_KOREAN_ALIASES) {
     if (q.includes(ko)) {
       q = q.split(ko).join(` ${en} `);
     }
@@ -805,15 +862,29 @@ function runDistroSearch(autoSelectFirst = false) {
   const unsupportedMatches = [];
   if (typeof DISTRO_FALLBACK_MAP === "object") {
     for (const [fbKey, fb] of Object.entries(DISTRO_FALLBACK_MAP)) {
-      const fbHaystack = [fbKey, fb.name, fb.badge || "", fb.base || "", fb.hint || "", fb.reason || ""].join(" ").toLowerCase();
-      if (terms.some(term => fbHaystack.includes(term))) {
+      const fbKeyLower = fbKey.toLowerCase();
+      const fbNameLower = (fb.name || "").toLowerCase();
+      const fbBaseLower = (fb.base || "").toLowerCase();
+      const fbHintLower = (fb.hint || "").toLowerCase();
+      const fbHaystack = [fbKeyLower, fbNameLower, fb.badge || "", fbBaseLower, fbHintLower, fb.reason || ""].join(" ").toLowerCase();
+      if (terms.every(term => fbHaystack.includes(term))) {
         if (fb.unsupported) {
           unsupportedMatches.push({ key: fbKey, ...fb });
         } else {
-          fallbackMatches.push({ key: fbKey, ...fb });
+          let fbScore = 0;
+          if (fbKeyLower === fullQuery || fbNameLower === fullQuery) fbScore += 1000;
+          for (const term of terms) {
+            if (fbKeyLower === term || fbNameLower === term) fbScore += 500;
+            else if (fbKeyLower.startsWith(term) || fbNameLower.startsWith(term)) fbScore += 300;
+            else if (fbKeyLower.includes(term) || fbNameLower.includes(term)) fbScore += 150;
+            if (fbBaseLower.includes(term)) fbScore += 30;
+            if (fbHintLower.includes(term)) fbScore += 10;
+          }
+          fallbackMatches.push({ key: fbKey, score: fbScore, ...fb });
         }
       }
     }
+    fallbackMatches.sort((a, b) => b.score - a.score);
   }
 
   resultsEl.innerHTML = "";
@@ -860,17 +931,22 @@ function runDistroSearch(autoSelectFirst = false) {
 
     // 2. 201위~552위 파생 배포판 매핑 리스트
     if (fallbackMatches.length > 0) {
+      const shownFb = fallbackMatches.slice(0, 8);
       const fbMeta = document.createElement("div");
       fbMeta.className = "search-meta";
       fbMeta.style.marginTop = matches.length > 0 ? "0.75rem" : "0";
-      fbMeta.textContent = currentLang === "en"
-        ? `💡 Derivative Distro Guide (${fallbackMatches.length} match): Click to apply base compatible script`
-        : `💡 파생 배포판 매핑 가이드 (${fallbackMatches.length}개 발견): 클릭하면 기반 호환 스크립트가 적용됩니다`;
+      fbMeta.textContent = fallbackMatches.length > 8
+        ? (currentLang === "en"
+          ? `💡 Derivative Distro Guide (showing top 8 of ${fallbackMatches.length} matches): Click to apply base compatible script`
+          : `💡 파생 배포판 매핑 가이드 (${fallbackMatches.length}개 중 상위 8개): 클릭하면 기반 호환 스크립트가 적용됩니다`)
+        : (currentLang === "en"
+          ? `💡 Derivative Distro Guide (${fallbackMatches.length} match): Click to apply base compatible script`
+          : `💡 파생 배포판 매핑 가이드 (${fallbackMatches.length}개 발견): 클릭하면 기반 호환 스크립트가 적용됩니다`);
       resultsEl.appendChild(fbMeta);
 
       const fbList = document.createElement("div");
       fbList.className = "search-list";
-      for (const fb of fallbackMatches) {
+      for (const fb of shownFb) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "search-item fallback";
@@ -991,11 +1067,7 @@ function downloadScript() {
   const mime = distroKey === "nixos" ? "text/plain" : "text/x-sh";
   const blob = new Blob([scriptContent.textContent], { type: mime });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = scriptFileName;
-  a.click();
-  URL.revokeObjectURL(url);
+  triggerDownloadLink(url, scriptFileName, 1500);
   showToast(t.toastScriptDownloaded(scriptFileName));
 }
 
@@ -1003,6 +1075,12 @@ function downloadScript() {
 // 지원 매트릭스 렌더링
 // ──────────────────────────────────────────────────────────────
 function renderSupportMatrix() {
+  const openKeys = new Set();
+  if (supportMatrix) {
+    supportMatrix.querySelectorAll("details.matrix-item[open]").forEach(el => {
+      if (el.dataset.distroKey) openKeys.add(el.dataset.distroKey);
+    });
+  }
   const t = I18N[currentLang];
   const entries = Object.entries(DISTRO_DATA);
   const distroEntries = entries.filter(([key]) => !FORCE_IME_KEYS.has(key));
@@ -1016,18 +1094,18 @@ function renderSupportMatrix() {
       ? `<span class="matrix-item-title-wrap"><span class="matrix-item-name">${tLabel(d.name)}</span><span class="badge badge-ime">${t.forceImeTag}</span></span>`
       : `<span>${tLabel(d.name)}</span>`;
     return `
-      <details class="matrix-item${isForceIme ? " ime-override" : ""}">
+      <details class="matrix-item${isForceIme ? " ime-override" : ""}" data-distro-key="${key}">
         <summary>
           ${titleHtml}
-          <span style="font-size:0.8rem; color:var(--muted);">${tLabel(d.base)} · ${d.pkgMgr}</span>
+          <span style="font-size:0.8rem; color:var(--muted);">${tLabel(d.base)} · ${tLabel(d.pkgMgr)}</span>
         </summary>
         <div style="margin-top:0.5rem; display:flex; flex-wrap:wrap; gap:0.4rem;">
           ${Object.entries(d.editions).map(([ek, e]) => `
-            <span class="badge ${({
+            <button type="button" class="badge ${({
               verified: "badge-verified",
               beta: "badge-beta",
               experimental: "badge-experimental"
-            })[e.status] || "badge-experimental"}" style="font-size:0.7rem; cursor:pointer;" onclick="pickDistroEdition('${key}', '${ek}')" title="${t.matrixBadgeTitle}">${tLabel(e.label)}</span>
+            })[e.status] || "badge-experimental"}" style="font-size:0.7rem;" onclick="pickDistroEdition('${key}', '${ek}')" title="${t.matrixBadgeTitle}">${tLabel(e.label)}</button>
           `).join("")}
         </div>
         <div style="margin-top:0.5rem; font-size:0.75rem; color:var(--muted);">
@@ -1050,6 +1128,11 @@ function renderSupportMatrix() {
     `;
   }
   supportMatrix.innerHTML = html;
+  if (openKeys.size > 0) {
+    supportMatrix.querySelectorAll("details.matrix-item[data-distro-key]").forEach(el => {
+      if (openKeys.has(el.dataset.distroKey)) el.open = true;
+    });
+  }
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -1099,7 +1182,10 @@ function updateSelectionUi() {
   const floatingHomeBtn = document.getElementById("floatingHomeBtn");
 
   if (topNavBar) topNavBar.classList.toggle("has-selection", hasSelection);
-  if (stickyHomeLink) stickyHomeLink.classList.toggle("is-active", hasSelection);
+  if (stickyHomeLink) {
+    stickyHomeLink.classList.toggle("is-active", hasSelection);
+    stickyHomeLink.setAttribute("aria-label", hasSelection ? t.stickyHomeReset : t.stickyHomeDefault);
+  }
   if (stickyHomeText) stickyHomeText.textContent = hasSelection ? t.stickyHomeReset : t.stickyHomeDefault;
   if (inlineResetBtn) inlineResetBtn.hidden = !hasSelection;
   if (floatingHomeBtn) floatingHomeBtn.hidden = !hasSelection;
@@ -1172,21 +1258,28 @@ function handleHomeResetClick(event) {
   }
 }
 
+let isSyncingFromHash = false;
 function syncFromHash() {
-  if (!location.hash) {
-    resetToHome({ updateUrl: false, scrollTop: false, showNotice: false });
-    return;
-  }
-  const [distro, edition] = location.hash.slice(1).split("/");
-  if (DISTRO_DATA[distro]) {
-    if (distroSelect.value !== distro) {
-      distroSelect.value = distro;
-      onDistroChange();
+  if (isSyncingFromHash) return;
+  isSyncingFromHash = true;
+  try {
+    if (!location.hash) {
+      resetToHome({ updateUrl: false, scrollTop: false, showNotice: false });
+      return;
     }
-    if (edition && DISTRO_DATA[distro].editions[edition] && currentEdition !== edition) {
-      origSelectEdition(edition);
-      updateSelectionUi();
+    const [distro, edition] = location.hash.slice(1).split("/");
+    if (DISTRO_DATA[distro]) {
+      if (distroSelect.value !== distro) {
+        distroSelect.value = distro;
+        onDistroChange();
+      }
+      if (edition && DISTRO_DATA[distro].editions[edition] && currentEdition !== edition) {
+        origSelectEdition(edition);
+        updateSelectionUi();
+      }
     }
+  } finally {
+    isSyncingFromHash = false;
   }
 }
 
@@ -1444,6 +1537,7 @@ window.addEventListener("popstate", syncFromHash);
 
 // 해시 업데이트 함수 (replaceState 사용하여 hashchange 루프 방지)
 function updateHash() {
+  if (isSyncingFromHash) return;
   if (currentDistro && currentEdition) {
     const distroKey = distroSelect.value;
     const newHash = `#${distroKey}/${currentEdition}`;

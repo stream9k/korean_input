@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-calamaroos.log"
 
 LOG_ENABLED=false
@@ -1385,7 +1385,7 @@ GUIDE_DSK_EOF
 if [ -x "$HOME/.local/bin/hangul-first-login-guide.sh" ]; then
   "$HOME/.local/bin/hangul-first-login-guide.sh" &
 fi'
-  local _ex_g='sh -c '''[ -x "$HOME/.local/bin/hangul-first-login-guide.sh" ] && "$HOME/.local/bin/hangul-first-login-guide.sh"''''
+  local _ex_g='sh -c '\''[ -x "$HOME/.local/bin/hangul-first-login-guide.sh" ] && "$HOME/.local/bin/hangul-first-login-guide.sh"'\'''
   _ensure_wm_guide_line "openbox" ".config/openbox/autostart" "/etc/xdg/openbox/autostart" "$_sh_g" "false"
   _ensure_wm_guide_line "bspwm" ".config/bspwm/bspwmrc" "/usr/share/doc/bspwm/examples/bspwmrc" "$_sh_g" "true"
   _ensure_wm_guide_line "sway" ".config/sway/config" "/etc/sway/config" "# One-shot Korean input first-login guide

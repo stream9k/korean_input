@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.1"
+SCRIPT_VERSION="1.9.2"
 LOG_FILE="/var/log/install-hangul-fedora-xfce.log"
 
 LOG_ENABLED=false

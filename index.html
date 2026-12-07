@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" id="metaDescription" content="리눅스 배포판별 한글 입력기(fcitx5-hangul, ibus-hangul, kime)와 Noto CJK 한글 폰트를 한 줄 명령어로 자동 설치하는 스크립트 생성기입니다.">
 <title>리눅스 한글 입력기 자동 설치 스크립트 생성기</title>
 <style>
 :root {
@@ -52,6 +53,7 @@ pre { font-family: var(--mono); background: #010409; border: 1px solid var(--bor
 }
 .top-bar-row { max-width: 900px; margin: 0 auto; padding: 0.6rem 1.5rem; min-height: 48px; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: nowrap; }
 .top-bar-left, .top-bar-right { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.top-bar-left { overflow: hidden; }
 .top-bar-right { flex-shrink: 0; }
 .top-bar-home { display: inline-flex; align-items: center; gap: 0.35rem; background: var(--card); border: 1px solid var(--border); color: var(--fg); padding: 0.32rem 0.72rem; border-radius: 999px; font-size: 0.82rem; font-weight: 600; white-space: nowrap; flex-shrink: 0; transition: all 0.15s ease; }
 .top-bar-home:hover { background: var(--border); color: var(--fg); text-decoration: none; }
@@ -73,7 +75,12 @@ header { text-align: center; margin-bottom: 2.25rem; position: relative; }
   .top-bar-ext-mobile-hide { display: none; }
   .lang-btn { padding: 0.28rem 0.55rem; font-size: 0.76rem; }
   .top-bar-home { padding: 0.28rem 0.58rem; font-size: 0.78rem; }
-  .active-selection-text { max-width: 88px; }
+  #topNavBar.has-selection #stickyHomeText { display: none; }
+  #topNavBar.has-selection .active-selection-chip { min-width: 0; max-width: 100%; }
+  .active-selection-text { max-width: 72px; }
+}
+@media (max-width: 350px) {
+  .top-bar-row { flex-wrap: wrap; }
 }
 h1 { font-size: clamp(1.8rem, 4vw, 2.5rem); font-weight: 700; letter-spacing: -0.02em; }
 .hero-title-link { color: inherit; text-decoration: none; cursor: pointer; transition: color 0.15s ease; }
@@ -117,6 +124,12 @@ button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 .badge-beta { background: rgba(210,153,34,0.15); color: var(--warning); border: 1px solid rgba(210,153,34,0.3); }
 .badge-experimental { background: rgba(248,81,73,0.15); color: var(--danger); border: 1px solid rgba(248,81,73,0.3); }
 .badge-ime { background: rgba(163,113,247,0.16); color: var(--ime-fg); border: 1px solid var(--ime-border); }
+button.badge { font-family: inherit; line-height: 1.2; cursor: pointer; }
+button.badge:hover { filter: brightness(1.15); }
+button.badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.badge.badge-verified { background: rgba(63,185,80,0.15); color: var(--success); border: 1px solid rgba(63,185,80,0.3); }
+button.badge.badge-beta { background: rgba(210,153,34,0.15); color: var(--warning); border: 1px solid rgba(210,153,34,0.3); }
+button.badge.badge-experimental { background: rgba(248,81,73,0.15); color: var(--danger); border: 1px solid rgba(248,81,73,0.3); }
 .matrix-item { margin-bottom: 0.5rem; border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem; background: var(--card); }
 .matrix-item summary { cursor: pointer; font-weight: 600; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.35rem 0.75rem; }
 .matrix-item-title-wrap { display: inline-flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
@@ -185,8 +198,8 @@ html.js-scroll-fallback:not(.is-scrolled) .floating-actions { visibility: hidden
 .floating-home-btn { background: rgba(31, 111, 235, 0.92); border-color: var(--accent); color: #fff; }
 .floating-home-btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #0d1117; }
 .ai-controls { position: fixed; bottom: 1.25rem; right: 1.25rem; z-index: 9999; display: flex; align-items: center; gap: 0.625rem; }
-.ai-trigger-btn { min-block-size: 40px; min-inline-size: 52px; padding: 0.625rem 1rem; background: #007aff; color: #fff; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 999px; cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); font-family: var(--font); font-weight: 700; font-size: 0.875rem; line-height: 1.2; transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease; }
-.ai-trigger-btn:hover { background: #0066d6; }
+.ai-trigger-btn { min-block-size: 40px; min-inline-size: 52px; padding: 0.625rem 1rem; background: #0066d6; color: #fff; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 999px; cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); font-family: var(--font); font-weight: 700; font-size: 0.875rem; line-height: 1.2; transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease; }
+.ai-trigger-btn:hover { background: #0052b3; }
 .ai-trigger-btn:focus-visible { outline: 2px solid #79b8ff; outline-offset: 2px; }
 .ai-trigger-btn.is-open { background: #1e293b; border-color: rgba(148, 163, 184, 0.4); }
 .ai-trigger-btn.is-open:hover { background: #334155; }
@@ -212,7 +225,7 @@ html.js-scroll-fallback:not(.is-scrolled) .floating-actions { visibility: hidden
   <div class="top-bar-inner">
     <nav class="top-bar-row" id="topNavBar" aria-label="페이지 탐색 및 언어 설정">
       <div class="top-bar-left">
-        <a id="stickyHomeLink" class="top-bar-home" href="./" onclick="handleHomeResetClick(event)" title="초기 화면으로 돌아가기">🏠 <span id="stickyHomeText">처음 화면</span></a>
+        <a id="stickyHomeLink" class="top-bar-home" href="./" onclick="handleHomeResetClick(event)" aria-label="처음 화면" title="초기 화면으로 돌아가기">🏠 <span id="stickyHomeText">처음 화면</span></a>
         <div id="activeSelectionChip" class="active-selection-chip" hidden>
           <span id="activeSelectionText" class="active-selection-text"></span>
           <button type="button" id="btnStickyClear" class="sticky-clear-btn" onclick="resetToHome({ showNotice: true })" aria-label="선택 해제 및 초기 화면으로 돌아가기" title="선택 해제">✕</button>
@@ -229,7 +242,7 @@ html.js-scroll-fallback:not(.is-scrolled) .floating-actions { visibility: hidden
     </nav>
   </div>
 </div>
-<div class="container">
+<main class="container">
   <header>
     <h1><a id="heroTitle" class="hero-title-link" href="./" onclick="handleHomeResetClick(event)" title="초기 화면으로 돌아가기">한글 입력기 자동 설치 스크립트</a></h1>
   </header>
@@ -304,7 +317,7 @@ html.js-scroll-fallback:not(.is-scrolled) .floating-actions { visibility: hidden
           <option value="vanilla">Vanilla OS (불변 Debian)</option>
           <option value="alt">ALT Linux</option>
           <option value="guix">Guix System</option>
-          <optgroup label="── 200위권 인기 데스크톱 ──">
+          <optgroup id="optgroupPopular" label="── 200위권 인기 데스크톱 ──">
             <option value="sparky">SparkyLinux (Debian 기반)</option>
             <option value="bodhi">Bodhi Linux (Ubuntu 기반 / Moksha)</option>
             <option value="peppermint">Peppermint OS (Debian/Devuan 기반)</option>
@@ -312,7 +325,7 @@ html.js-scroll-fallback:not(.is-scrolled) .floating-actions { visibility: hidden
             <option value="mabox">Mabox Linux (Arch 기반 / Openbox)</option>
             <option value="bunsenlabs">BunsenLabs Linux (Debian 기반)</option>
           </optgroup>
-          <optgroup label="── 기타 / 기반 배포판 직접 선택 (Generic Base) ──">
+          <optgroup id="optgroupGeneric" label="── 기타 / 기반 배포판 직접 선택 (Generic Base) ──">
             <option value="generic-debian">기타 Debian / Ubuntu 계열 (Simple OS 등 모든 파생)</option>
             <option value="generic-arch">기타 Arch Linux 계열 (ArcoLinux 등 모든 파생)</option>
             <option value="generic-fedora">기타 Fedora / RPM 계열 모든 파생</option>
@@ -345,15 +358,15 @@ html.js-scroll-fallback:not(.is-scrolled) .floating-actions { visibility: hidden
     <div class="legend-bar" style="display:flex; flex-wrap:wrap; gap:0.5rem 0.75rem; align-items:center; margin-bottom:1rem; padding:0.65rem 0.9rem; background:rgba(0,0,0,0.35); border:1px solid var(--border); border-radius:8px; font-size:0.8rem;">
       <span id="legendTitle" style="font-weight:600; color:var(--muted);">색상 / 상태 구분:</span>
       <span style="display:inline-flex; align-items:center; gap:0.35rem;">
-        <span class="badge badge-verified">검증됨 ✅</span>
+        <span id="legendVerifiedBadge" class="badge badge-verified">검증됨 ✅</span>
         <span id="legendVerifiedDesc" style="color:var(--muted); font-size:0.75rem;">가장 안정적인 권장 환경</span>
       </span>
       <span style="display:inline-flex; align-items:center; gap:0.35rem;">
-        <span class="badge badge-beta">베타 ⚠️</span>
+        <span id="legendBetaBadge" class="badge badge-beta">베타 ⚠️</span>
         <span id="legendBetaDesc" style="color:var(--muted); font-size:0.75rem;">표준 신뢰 단계</span>
       </span>
       <span style="display:inline-flex; align-items:center; gap:0.35rem;">
-        <span class="badge badge-experimental">실험적 🧪</span>
+        <span id="legendExpBadge" class="badge badge-experimental">실험적 🧪</span>
         <span id="legendExpDesc" style="color:var(--muted); font-size:0.75rem;">수동 설정/특수 환경</span>
       </span>
       <span style="display:inline-flex; align-items:center; gap:0.35rem;">
@@ -446,7 +459,7 @@ fcitx5 -r</code></pre>
       </p>
     </div>
   </div>
-</div>
+</main>
 
 <footer class="footer">
   <p id="footerNote" class="footer-note">이 프로젝트들의 패키지 구성·설정 순서·예외 처리 로직을 참고해 템플릿을 만들었습니다.</p>
@@ -463,43 +476,43 @@ fcitx5 -r</code></pre>
       <tbody>
         <tr>
           <td>linuxmint-fcitx5-cjk-fix</td>
-          <td>Linux Mint Cinnamon fcitx5 완전 마이그레이션 (가장 완성도 높음)</td>
+          <td data-ref-desc="0">Linux Mint Cinnamon fcitx5 완전 마이그레이션 (가장 완성도 높음)</td>
           <td>MIT</td>
           <td><a href="https://github.com/kylechoidev/linuxmint-fcitx5-cjk-fix" target="_blank" rel="noopener noreferrer">https://github.com/kylechoidev/linuxmint-fcitx5-cjk-fix</a></td>
         </tr>
         <tr>
           <td>linux-hangul-input-setup</td>
-          <td>LMDE 7 / 데비안 계열 fcitx5 설치 스크립트 모음</td>
+          <td data-ref-desc="1">LMDE 7 / 데비안 계열 fcitx5 설치 스크립트 모음</td>
           <td>MIT</td>
           <td><a href="https://github.com/ppugend/linux-hangul-input-setup" target="_blank" rel="noopener noreferrer">https://github.com/ppugend/linux-hangul-input-setup</a></td>
         </tr>
         <tr>
           <td>fedora42-fcitx5-guide</td>
-          <td>Fedora 42 KDE Plasma fcitx5 설정 가이드 + install-fcitx5.sh</td>
+          <td data-ref-desc="2">Fedora 42 KDE Plasma fcitx5 설정 가이드 + install-fcitx5.sh</td>
           <td>MIT</td>
           <td><a href="https://github.com/StrKare/fedora42-fcitx5-guide" target="_blank" rel="noopener noreferrer">https://github.com/StrKare/fedora42-fcitx5-guide</a></td>
         </tr>
         <tr>
           <td>Hangul-fixer</td>
-          <td>크로스 디스트로 치트시트 + kime 대안 소개</td>
+          <td data-ref-desc="3">크로스 디스트로 치트시트 + kime 대안 소개</td>
           <td>MIT</td>
           <td><a href="https://github.com/kernalix7/Hangul-fixer" target="_blank" rel="noopener noreferrer">https://github.com/kernalix7/Hangul-fixer</a></td>
         </tr>
         <tr>
           <td>ArchWiki Localization/Korean</td>
-          <td>fcitx5-hangul 공식 설정 문서 (환경변수, 프로필, 핫키)</td>
+          <td data-ref-desc="4">fcitx5-hangul 공식 설정 문서 (환경변수, 프로필, 핫키)</td>
           <td>CC BY-SA 4.0</td>
           <td><a href="https://wiki.archlinux.org/title/Localization/Korean" target="_blank" rel="noopener noreferrer">https://wiki.archlinux.org/title/Localization/Korean</a></td>
         </tr>
         <tr>
           <td>Fedora Wiki I18N/Fcitx5</td>
-          <td>Fedora 공식 패키지 목록 및 alternatives 설정 방식</td>
+          <td data-ref-desc="5">Fedora 공식 패키지 목록 및 alternatives 설정 방식</td>
           <td>CC BY-SA 4.0</td>
           <td><a href="https://fedoraproject.org/wiki/I18N/Fcitx5" target="_blank" rel="noopener noreferrer">https://fedoraproject.org/wiki/I18N/Fcitx5</a></td>
         </tr>
         <tr>
           <td>Omarchy PR #11719</td>
-          <td>omarchy-setup-input-hangul - D-Bus로 fcitx5 엔진 동적 추가 방식</td>
+          <td data-ref-desc="6">omarchy-setup-input-hangul - D-Bus로 fcitx5 엔진 동적 추가 방식</td>
           <td>MIT</td>
           <td><a href="https://github.com/omacom/omarchy/pull/11719" target="_blank" rel="noopener noreferrer">https://github.com/omacom/omarchy/pull/11719</a></td>
         </tr>
@@ -520,9 +533,9 @@ fcitx5 -r</code></pre>
 
 <div class="toast" id="toast"></div>
 
-<script src="js/data.js?v=1.9.1"></script>
-<script src="js/templates.js?v=1.9.1"></script>
-<script src="js/app.js?v=1.9.1"></script>
+<script src="js/data.js?v=1.9.2"></script>
+<script src="js/templates.js?v=1.9.2"></script>
+<script src="js/app.js?v=1.9.2"></script>
 <!-- Prism.js for syntax highlighting (lightweight) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-bash.min.js"></script>
