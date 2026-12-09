@@ -3693,6 +3693,11 @@ EOF
       echo "    (Firefox 메뉴바와 충돌 시: 설정 → 키보드 → 키바인딩 → 키보드 옵션에서 '오른쪽 ALT를 한/영키로 만들기' 체크)"
       echo " ${ICO_CFG} 설정: fcitx5-configtool | 진단: fcitx5-diagnose"
     fi
+    if [[ "$FAMILY" == "guix" ]]; then
+      echo " ${ICO_PIN} Guix 로그인 화면(GDM) 한글 폰트: /etc/config.scm 의 (packages ...) 에"
+      echo "    (specification->package \"font-google-noto-sans-cjk\") 를 추가한 뒤"
+      echo "    'sudo guix system reconfigure /etc/config.scm' 을 실행하세요."
+    fi
     echo " ${ICO_LOG} 로그: $LOG_FILE"
     echo " ${ICO_SEARCH} 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
   else
@@ -3711,6 +3716,10 @@ EOF
       echo " ${ICO_KEY} Toggle keys: Hangul key, Ctrl+Space"
       echo " ${ICO_TIP} US Keyboard tip: You can bind Right Alt (Alt_R) in 'fcitx5-configtool' -> Global Options."
       echo " ${ICO_CFG} Config: fcitx5-configtool | Diagnose: fcitx5-diagnose"
+    fi
+    if [[ "$FAMILY" == "guix" ]]; then
+      echo " ${ICO_PIN} Guix login screen (GDM) Korean fonts: add (specification->package \"font-google-noto-sans-cjk\")"
+      echo "    to (packages ...) in /etc/config.scm, then run 'sudo guix system reconfigure /etc/config.scm'."
     fi
     echo " ${ICO_LOG} Log: $LOG_FILE"
     echo " ${ICO_SEARCH} Troubleshooting: If Korean input doesn't work, refer to Step 3 (Post-Install Verification) at https://stream9k.github.io/korean_input/"

@@ -8108,6 +8108,7 @@ EOF
   echo "============================================================"
   echo " 🎉 Guix System 설치 완료! 재로그인 필요"
   echo " 선언적 설정을 원할 경우 /etc/config.scm 의 %desktop-services / home-environment 에도 추가하세요."
+  echo " 📌 로그인 화면(GDM) 한글 폰트: /etc/config.scm 의 (packages ...) 에 (specification->package \\"font-google-noto-sans-cjk\\") 추가 후 'sudo guix system reconfigure /etc/config.scm' 실행"
   echo " 전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space"
   echo " 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
   echo "============================================================"
