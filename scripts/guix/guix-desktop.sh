@@ -1121,10 +1121,10 @@ main() {
   EXISTING_IME=$(detect_existing_ime "$TARGET_UID" "$DESKTOP")
   _ow_note=$(fcitx5_overwrite_note "$TARGET_HOME")
 
-  local _pkg_summary="   - su - $USER: guix install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk"
+  local _pkg_summary="   - su - $USER: (fcitx5-hangul 미존재 시 guix pull 후) guix install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk"
   local _cfg_summary="   - ~/.bash_profile (또는 ~/.profile) GUIX_PROFILE 및 환경변수 추가\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop"
-  local _extra_warn
-  _extra_warn=$(append_fcitx5_overwrite_warn "$TARGET_HOME")
+  local _extra_warn=" ⚠️  참고: 현재 Guix 채널에 fcitx5-hangul이 없으면 'guix pull'을 먼저 자동 실행합니다 (수 분 소요)."
+  _extra_warn=$(append_fcitx5_overwrite_warn "$TARGET_HOME" "$_extra_warn")
   _extra_warn=$(append_conflict_ime_warn "fcitx5" "$EXISTING_IME" "$_extra_warn" "$DESKTOP")
 
   confirm_before_changes     "Guix System Guix System Desktop"     "$OS_NAME" "$USER" "$TARGET_UID" "$TARGET_HOME"     "$DESKTOP" "$SESSION_TYPE" "$EXISTING_IME"     "$_pkg_summary" "$_cfg_summary" "$_extra_warn"
@@ -1137,8 +1137,22 @@ main() {
   info "데스크톱/세션: $DESKTOP / $SESSION_TYPE | 기존 입력기: $EXISTING_IME"
 
   # 1. 사용자 Guix 프로필에 패키지 설치
+  local _guix_env_prefix=""
+  if [[ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]]; then
+    if [[ "${TERM:-}" == "linux" && -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] || \
+       ( command -v fc-list >/dev/null 2>&1 && ! fc-list :lang=ko family 2>/dev/null | awk 'NR==1{f=1} END{exit !f}' ); then
+      case "${LC_ALL:-}:${LANG:-}:${LC_MESSAGES:-}:${LANGUAGE:-}" in
+        ko*|*:ko*) _guix_env_prefix="unset LC_ALL LANGUAGE; export LC_MESSAGES=C; " ;;
+      esac
+    fi
+  fi
+  local _guix_find='GUIX_BIN=guix; [ -x "$HOME/.config/guix/current/bin/guix" ] && GUIX_BIN="$HOME/.config/guix/current/bin/guix"; '
+  if ! su -s /bin/sh - "$USER" -c "${_guix_env_prefix}${_guix_find}\"\$GUIX_BIN\" show fcitx5-hangul >/dev/null 2>&1"; then
+    log "[1/4] 현재 Guix 채널에 fcitx5-hangul이 없어 'guix pull'로 채널을 업데이트합니다 (수 분 소요될 수 있음)..."
+    su -s /bin/sh - "$USER" -c "${_guix_env_prefix}${_guix_find}\"\$GUIX_BIN\" pull"
+  fi
   log "[1/4] fcitx5 패키지 설치 (guix install)..."
-  su -s /bin/sh - "$USER" -c "guix install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk"
+  su -s /bin/sh - "$USER" -c "${_guix_env_prefix}${_guix_find}\"\$GUIX_BIN\" install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk"
   ok "패키지 설치 완료"
   disable_conflicting_imes "fcitx5" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
 

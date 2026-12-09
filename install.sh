@@ -43,6 +43,20 @@ if [ -z "${BASH_VERSION:-}" ] || [ "$(id -u)" -ne 0 ]; then
       fi
     fi
   fi
+  if [ "$_bs_is_ko" = "false" ]; then
+    case "${LC_ALL:-}:${LANG:-}:${LC_MESSAGES:-}:${LANGUAGE:-}:${_bs_lang_override}" in
+      ko*|*:ko*|*:en)
+        if [ -n "${LC_ALL:-}" ]; then
+          LANG="${LANG:-$LC_ALL}"
+          export LANG
+          unset LC_ALL
+        fi
+        unset LANGUAGE
+        LC_MESSAGES=C
+        export LC_MESSAGES
+        ;;
+    esac
+  fi
   _bs_use_emoji=true
   if [ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]; then
     if [ "${TERM:-}" = "linux" ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
@@ -231,6 +245,17 @@ else
       IS_KO=false
     fi
   fi
+fi
+
+FORCE_C_MESSAGES=false
+if [[ "$IS_KO" == "false" ]] && [[ "$LOCALE_IS_KO" == "true" || "$LANG_OVERRIDE" == "en" || "${LC_MESSAGES:-}" == ko* || "${LANGUAGE:-}" == ko* ]]; then
+  FORCE_C_MESSAGES=true
+  if [[ -n "${LC_ALL:-}" ]]; then
+    export LANG="${LANG:-$LC_ALL}"
+    unset LC_ALL
+  fi
+  unset LANGUAGE
+  export LC_MESSAGES=C
 fi
 
 USE_EMOJI=true
@@ -1058,10 +1083,15 @@ print_preflight_summary_and_confirm() {
             "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, $target_home/.xprofile\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop and one-shot first-login guide")
           ;;
         guix)
-          pkg_summary="   - su - $target_user: guix install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk"
+          pkg_summary=$(msg \
+            "   - su - $target_user: (fcitx5-hangul 미존재 시 guix pull 후) guix install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk" \
+            "   - su - $target_user: (if fcitx5-hangul is missing: guix pull, then) guix install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk")
           cfg_summary=$(msg \
             "   - ~/.bash_profile (또는 ~/.profile) GUIX_PROFILE 및 환경변수 추가\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록" \
             "   - Append GUIX_PROFILE & env vars to ~/.bash_profile (or ~/.profile)\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop and one-shot first-login guide")
+          extra_warn=$(msg \
+            " ${ICO_WARN} 참고: 현재 Guix 채널에 fcitx5-hangul이 없으면 'guix pull'을 먼저 자동 실행합니다 (수 분 소요)." \
+            " ${ICO_WARN} Note: If fcitx5-hangul is missing from the current Guix channel, 'guix pull' will run automatically first (may take several minutes).")
           ;;
       esac
 
@@ -3476,8 +3506,17 @@ EOF
       ;;
 
     guix)
+      local _guix_env_prefix=""
+      if [[ "${FORCE_C_MESSAGES:-false}" == "true" ]]; then
+        _guix_env_prefix="unset LC_ALL LANGUAGE; export LC_MESSAGES=C; "
+      fi
+      local _guix_find='GUIX_BIN=guix; [ -x "$HOME/.config/guix/current/bin/guix" ] && GUIX_BIN="$HOME/.config/guix/current/bin/guix"; '
+      if ! su -s /bin/sh - "$TARGET_USER" -c "${_guix_env_prefix}${_guix_find}\"\$GUIX_BIN\" show fcitx5-hangul >/dev/null 2>&1"; then
+        log "$(msg "[1/4] 현재 Guix 채널에 fcitx5-hangul이 없어 'guix pull'로 채널을 업데이트합니다 (수 분 소요될 수 있음)..." "[1/4] fcitx5-hangul not found in current Guix channel; running 'guix pull' to update channels (this may take several minutes)...")"
+        su -s /bin/sh - "$TARGET_USER" -c "${_guix_env_prefix}${_guix_find}\"\$GUIX_BIN\" pull"
+      fi
       log "$(msg "[1/4] fcitx5 패키지 설치 (guix install)..." "[1/4] Installing fcitx5 + Korean fonts (guix install)...")"
-      su -s /bin/sh - "$TARGET_USER" -c "guix install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk"
+      su -s /bin/sh - "$TARGET_USER" -c "${_guix_env_prefix}${_guix_find}\"\$GUIX_BIN\" install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk"
       disable_conflicting_imes "fcitx5" "$TARGET_USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP"
       log "$(msg "[2/4] 환경변수 설정..." "[2/4] Configuring environment variables...")"
       local gprof="$TARGET_HOME/.bash_profile"

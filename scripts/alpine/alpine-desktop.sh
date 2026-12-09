@@ -42,6 +42,21 @@ else
   fi
 fi
 
+if [ "$IS_KO" = "false" ]; then
+  case "${LC_ALL:-}:${LANG:-}:${LC_MESSAGES:-}:${LANGUAGE:-}:$LANG_OVERRIDE" in
+    ko*|*:ko*|*:en)
+      if [ -n "${LC_ALL:-}" ]; then
+        LANG="${LANG:-$LC_ALL}"
+        export LANG
+        unset LC_ALL
+      fi
+      unset LANGUAGE
+      LC_MESSAGES=C
+      export LC_MESSAGES
+      ;;
+  esac
+fi
+
 USE_EMOJI=true
 if [ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]; then
   if [ "${TERM:-}" = "linux" ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
