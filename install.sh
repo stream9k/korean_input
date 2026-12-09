@@ -886,6 +886,9 @@ print_preflight_summary_and_confirm() {
           cfg_summary=$(msg \
             "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings)\n   - $target_home/.config/environment.d/ibus.conf, /etc/environment\n   - 비-GNOME 데스크톱 시 $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 등록" \
             "   - ibus write-cache, configure GNOME/ibus input sources (gsettings)\n   - $target_home/.config/environment.d/ibus.conf, /etc/environment\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
+          extra_warn=$(msg \
+            " ${ICO_WARN} 참고: Solus 첫 설치 시 eopkg safety switch로 핵심 패키지(system.base) 업그레이드 및 font-noto-cjk 다운로드가 함께 진행되어 수 분 이상 걸릴 수 있습니다." \
+            " ${ICO_WARN} Note: On a fresh Solus install, eopkg's safety switch upgrades core packages (system.base) alongside font-noto-cjk, which may take several minutes.")
           ;;
         gentoo)
           pkg_summary=$(msg \

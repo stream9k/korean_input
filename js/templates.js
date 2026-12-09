@@ -7097,8 +7097,8 @@ main() {
 
   local _pkg_summary="   - eopkg update-repo && eopkg install -y: ibus, ibus-hangul, font-noto-cjk"
   local _cfg_summary="   - ibus write-cache 및 GNOME/Budgie·ibus 입력 소스('hangul')/preload-engines 등록(gsettings)\\n   - 실행 중인 ibus-daemon 재시작\\n   - $TARGET_HOME/.config/environment.d/ibus.conf, /etc/environment\\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;) 및 첫 로그인 1회 안내 등록"
-  local _extra_warn
-  _extra_warn=$(append_conflict_ime_warn "ibus" "$EXISTING_IME" "" "$DESKTOP")
+  local _extra_warn=" ⚠️  참고: Solus 첫 설치 시 eopkg safety switch로 핵심 패키지(system.base) 업그레이드 및 font-noto-cjk 다운로드가 함께 진행되어 수 분 이상 걸릴 수 있습니다."
+  _extra_warn=$(append_conflict_ime_warn "ibus" "$EXISTING_IME" "$_extra_warn" "$DESKTOP")
 
   confirm_before_changes \\
     "${params.distroName} ${params.editionLabel} (ibus-hangul)" \\
