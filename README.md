@@ -118,6 +118,7 @@ sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh
 * **Alpine Linux** (Xfce / GNOME / KDE / MATE / Sway / LXQt)
 * **Linux Mint 27 “Adrien” – BETA** (Cinnamon / MATE / Xfce)
 * **PikaOS** (GNOME)
+* **Solus** (Budgie)
 
 ### ⚠️ 스크립트 미적용 / 미지원 (권장 자체 입력기 존재)
 * **Q4OS**

@@ -119,6 +119,7 @@ Distributions and desktop environments directly installed, tested, and refined i
 * **Alpine Linux** (Xfce / GNOME / KDE / MATE / Sway / LXQt)
 * **Linux Mint 27 “Adrien” – BETA** (Cinnamon / MATE / Xfce)
 * **PikaOS** (GNOME)
+* **Solus** (Budgie)
 
 ### ⚠️ Not Recommended / Unsupported (Built-in IME Provided)
 * **Q4OS**
