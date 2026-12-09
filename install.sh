@@ -966,8 +966,8 @@ print_preflight_summary_and_confirm() {
         guix)
           pkg_summary="   - su - $target_user: guix install ibus ibus-hangul font-google-noto-sans-cjk glib:bin dconf"
           cfg_summary=$(msg \
-            "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings/dconf)\n   - ~/.bash_profile 및 ~/.profile GUIX_PROFILE, IBUS_COMPONENT_PATH, ibus 환경변수 추가\n   - $target_home/.config/environment.d/ibus.conf\n   - 비-GNOME 데스크톱 시 $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 등록" \
-            "   - ibus write-cache, configure GNOME/ibus input sources (gsettings/dconf)\n   - Append GUIX_PROFILE, IBUS_COMPONENT_PATH & ibus env vars to ~/.bash_profile and ~/.profile\n   - $target_home/.config/environment.d/ibus.conf\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
+            "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings/dconf)\n   - ~/.bash_profile 및 ~/.profile 세션별(GNOME·KDE Wayland / Sway / X11 DE·WM) 동적 환경변수·자동실행 추가\n   - $target_home/.config/environment.d/ibus.conf (Qt6 Wayland 안전 설정)\n   - Xfce/MATE/Plasma X11용 $target_home/.config/autostart/ibus-daemon.desktop, Sway/KDE Plasma Wayland 자동 설정\n   - 첫 로그인 1회 안내 등록" \
+            "   - ibus write-cache, configure GNOME/ibus input sources (gsettings/dconf)\n   - Append session-aware env & X11 WM autostart (GNOME/KDE Wayland, Sway, X11 DE/WM) to ~/.bash_profile & ~/.profile\n   - $target_home/.config/environment.d/ibus.conf (Qt6 Wayland-safe)\n   - $target_home/.config/autostart/ibus-daemon.desktop (Xfce/MATE/Plasma X11), Sway & KDE Plasma Wayland config\n   - One-shot first-login guide")
           ;;
       esac
 
@@ -1736,7 +1736,11 @@ configure_kde_virtual_keyboard() {
   fi
 
   local fcitx5_desktop=""
-  if [[ -f /usr/share/applications/fcitx5-wayland-launcher.desktop ]]; then
+  if [[ -f "$target_home/.guix-profile/share/applications/fcitx5-wayland-launcher.desktop" ]]; then
+    fcitx5_desktop="$target_home/.guix-profile/share/applications/fcitx5-wayland-launcher.desktop"
+  elif [[ -f "$target_home/.guix-profile/share/applications/org.fcitx.Fcitx5.desktop" ]]; then
+    fcitx5_desktop="$target_home/.guix-profile/share/applications/org.fcitx.Fcitx5.desktop"
+  elif [[ -f /usr/share/applications/fcitx5-wayland-launcher.desktop ]]; then
     fcitx5_desktop="/usr/share/applications/fcitx5-wayland-launcher.desktop"
   elif [[ -f /usr/share/applications/org.fcitx.Fcitx5.desktop ]]; then
     fcitx5_desktop="/usr/share/applications/org.fcitx.Fcitx5.desktop"
@@ -1791,6 +1795,200 @@ configure_kde_virtual_keyboard() {
   fi
 
   ok "$(msg "KDE Plasma 가상 키보드(Fcitx 5) 자동 설정 완료 ($fcitx5_desktop)" "Auto-configured KDE Plasma Virtual Keyboard to Fcitx 5 ($fcitx5_desktop)")"
+}
+
+configure_guix_multi_de_session() {
+  local ime="$1"
+  local target_home="$2"
+  local uid="$3"
+  local gid="$4"
+
+  local prof
+  for prof in "$target_home/.bash_profile" "$target_home/.profile"; do
+    if [[ -f "$prof" ]]; then
+      awk '
+        /^# >>> korean_input guix-env >>>$/ { in_blk=1; next }
+        /^# <<< korean_input guix-env <<</ { in_blk=0; next }
+        in_blk { next }
+        $0 == "case \":${IBUS_COMPONENT_PATH:-}:\" in" { in_icp=1; next }
+        in_icp { if ($0 == "esac") in_icp=0; next }
+        $0 == "# Guix user profile" || $0 == "# ibus environment variables" || $0 == "# fcitx environment variables" { next }
+        $0 == "export GUIX_PROFILE=\"$HOME/.guix-profile\"" { next }
+        $0 == "[ -f \"$GUIX_PROFILE/etc/profile\" ] && . \"$GUIX_PROFILE/etc/profile\"" { next }
+        $0 ~ /^export (GTK|QT)_IM_MODULE=(ibus|fcitx)$/ { next }
+        $0 ~ /^export XMODIFIERS=@im=(ibus|fcitx)$/ { next }
+        { print }
+      ' "$prof" > "${prof}.tmp" && mv "${prof}.tmp" "$prof"
+      if [[ -s "$prof" ]] && [[ -n "$(tail -c 1 "$prof" 2>/dev/null | tr -d '\n')" ]]; then
+        printf '\n' >> "$prof"
+      fi
+    fi
+
+    if [[ "$ime" == "ibus" ]]; then
+      cat >> "$prof" <<'EOF'
+# >>> korean_input guix-env >>>
+export GUIX_PROFILE="$HOME/.guix-profile"
+[ -f "$GUIX_PROFILE/etc/profile" ] && . "$GUIX_PROFILE/etc/profile"
+case ":${IBUS_COMPONENT_PATH:-}:" in
+  *":$HOME/.guix-profile/share/ibus/component:"*) ;;
+  *) export IBUS_COMPONENT_PATH="$HOME/.guix-profile/share/ibus/component${IBUS_COMPONENT_PATH:+:$IBUS_COMPONENT_PATH}" ;;
+esac
+export XMODIFIERS=@im=ibus
+if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  case "${XDG_CURRENT_DESKTOP:-}${DESKTOP_SESSION:-}" in
+    *[Gg][Nn][Oo][Mm][Ee]*|*[Kk][Dd][Ee]*|*[Pp][Ll][Aa][Ss][Mm][Aa]*)
+      export QT_IM_MODULES="wayland;ibus"
+      unset QT_IM_MODULE GTK_IM_MODULE
+      ;;
+    *)
+      export GTK_IM_MODULE=ibus
+      export QT_IM_MODULE=ibus
+      export QT_IM_MODULES="wayland;ibus"
+      ;;
+  esac
+else
+  export GTK_IM_MODULE=ibus
+  export QT_IM_MODULE=ibus
+fi
+if [ -n "${DISPLAY:-}" ] && [ "${XDG_SESSION_TYPE:-}" != "wayland" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  case "${XDG_CURRENT_DESKTOP:-}${DESKTOP_SESSION:-}" in
+    *[Gg][Nn][Oo][Mm][Ee]*) ;;
+    *)
+      if command -v ibus-daemon >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x ibus-daemon >/dev/null 2>&1; then
+        ibus-daemon -drxR >/dev/null 2>&1 &
+      fi
+      ;;
+  esac
+fi
+# <<< korean_input guix-env <<<
+EOF
+    else
+      cat >> "$prof" <<'EOF'
+# >>> korean_input guix-env >>>
+export GUIX_PROFILE="$HOME/.guix-profile"
+[ -f "$GUIX_PROFILE/etc/profile" ] && . "$GUIX_PROFILE/etc/profile"
+export XMODIFIERS=@im=fcitx
+if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  case "${XDG_CURRENT_DESKTOP:-}${DESKTOP_SESSION:-}" in
+    *[Gg][Nn][Oo][Mm][Ee]*|*[Kk][Dd][Ee]*|*[Pp][Ll][Aa][Ss][Mm][Aa]*)
+      export QT_IM_MODULES="wayland;fcitx"
+      unset QT_IM_MODULE GTK_IM_MODULE
+      ;;
+    *)
+      export GTK_IM_MODULE=fcitx
+      export QT_IM_MODULE=fcitx
+      export QT_IM_MODULES="wayland;fcitx"
+      ;;
+  esac
+else
+  export GTK_IM_MODULE=fcitx
+  export QT_IM_MODULE=fcitx
+fi
+if [ -n "${DISPLAY:-}" ] && [ "${XDG_SESSION_TYPE:-}" != "wayland" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  case "${XDG_CURRENT_DESKTOP:-}${DESKTOP_SESSION:-}" in
+    *[Gg][Nn][Oo][Mm][Ee]*) ;;
+    *)
+      if command -v fcitx5 >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x fcitx5 >/dev/null 2>&1; then
+        fcitx5 -d >/dev/null 2>&1 &
+      fi
+      ;;
+  esac
+fi
+# <<< korean_input guix-env <<<
+EOF
+    fi
+    chown "$uid:$gid" "$prof" 2>/dev/null || true
+  done
+
+  if command -v sway >/dev/null 2>&1 || [[ -x /run/current-system/profile/bin/sway || -x "$target_home/.guix-profile/bin/sway" || -f "$target_home/.config/sway/config" ]]; then
+    local sway_cfg="$target_home/.config/sway/config"
+    local default_sway_cfg=""
+    if [[ -f /run/current-system/profile/etc/sway/config ]]; then
+      default_sway_cfg="/run/current-system/profile/etc/sway/config"
+    elif [[ -f /etc/sway/config ]]; then
+      default_sway_cfg="/etc/sway/config"
+    fi
+    if [[ -f "$sway_cfg" || -n "$default_sway_cfg" ]]; then
+      mkdir -p "$target_home/.config/sway"
+      [[ ! -f "$sway_cfg" && -n "$default_sway_cfg" ]] && cp "$default_sway_cfg" "$sway_cfg"
+      if [[ "$ime" == "ibus" ]]; then
+        if ! grep -qE '^[[:space:]]*exec(_always)?[[:space:]]+.*(ibus-daemon|ibus[[:space:]]+start)' "$sway_cfg" 2>/dev/null; then
+          cat >> "$sway_cfg" <<'EOF'
+
+# Korean input method (ibus)
+exec sh -c 'ibus start --type wayland 2>/dev/null || ibus-daemon -drxR'
+EOF
+        fi
+      else
+        if ! grep -qE '^[[:space:]]*exec(_always)?[[:space:]]+.*fcitx5' "$sway_cfg" 2>/dev/null; then
+          cat >> "$sway_cfg" <<'EOF'
+
+# Korean input method (fcitx5)
+exec fcitx5 -d
+EOF
+        fi
+      fi
+      chown -R "$uid:$gid" "$target_home/.config/sway" 2>/dev/null || true
+    fi
+  fi
+
+  if command -v kwin_wayland >/dev/null 2>&1 || [[ -x /run/current-system/profile/bin/kwin_wayland || -x /run/current-system/profile/bin/plasmashell || -f "$target_home/.config/kwinrc" ]]; then
+    local kwin_im_desktop="" cand
+    if [[ "$ime" == "ibus" ]]; then
+      for cand in \
+        "$target_home/.guix-profile/share/applications/org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop" \
+        "/run/current-system/profile/share/applications/org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop" \
+        "/usr/share/applications/org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop"; do
+        if [[ -f "$cand" ]]; then
+          kwin_im_desktop="$cand"
+          break
+        fi
+      done
+    else
+      for cand in \
+        "$target_home/.guix-profile/share/applications/fcitx5-wayland-launcher.desktop" \
+        "$target_home/.guix-profile/share/applications/org.fcitx.Fcitx5.desktop" \
+        "/run/current-system/profile/share/applications/fcitx5-wayland-launcher.desktop" \
+        "/run/current-system/profile/share/applications/org.fcitx.Fcitx5.desktop"; do
+        if [[ -f "$cand" ]]; then
+          kwin_im_desktop="$cand"
+          break
+        fi
+      done
+    fi
+    if [[ -n "$kwin_im_desktop" ]]; then
+      local kwinrc="$target_home/.config/kwinrc"
+      mkdir -p "$target_home/.config"
+      if command -v kwriteconfig6 >/dev/null 2>&1; then
+        kwriteconfig6 --file "$kwinrc" --group Wayland --key InputMethod "$kwin_im_desktop" 2>/dev/null || true
+      elif [[ -x /run/current-system/profile/bin/kwriteconfig6 ]]; then
+        /run/current-system/profile/bin/kwriteconfig6 --file "$kwinrc" --group Wayland --key InputMethod "$kwin_im_desktop" 2>/dev/null || true
+      elif command -v kwriteconfig5 >/dev/null 2>&1; then
+        kwriteconfig5 --file "$kwinrc" --group Wayland --key InputMethod "$kwin_im_desktop" 2>/dev/null || true
+      elif [[ -f "$kwinrc" ]]; then
+        awk -v im="$kwin_im_desktop" '
+          BEGIN { in_wayland=0; found_wayland=0; updated=0 }
+          /^\[Wayland\]$/ { in_wayland=1; found_wayland=1; print; next }
+          /^\[/ {
+            if (in_wayland && !updated) { print "InputMethod=" im; updated=1 }
+            in_wayland=0; print; next
+          }
+          in_wayland && /^InputMethod(\[\$e\])?=/ {
+            if (!updated) { print "InputMethod=" im; updated=1 }
+            next
+          }
+          { print }
+          END {
+            if (in_wayland && !updated) { print "InputMethod=" im }
+            else if (!found_wayland) { print ""; print "[Wayland]"; print "InputMethod=" im }
+          }
+        ' "$kwinrc" > "${kwinrc}.tmp" && mv "${kwinrc}.tmp" "$kwinrc"
+      else
+        printf '[Wayland]\nInputMethod=%s\n' "$kwin_im_desktop" > "$kwinrc"
+      fi
+      chown "$uid:$gid" "$target_home/.config" "$kwinrc" 2>/dev/null || true
+    fi
+  fi
 }
 
 register_first_login_guide() {
@@ -2706,6 +2904,12 @@ XMODIFIERS=@im=ibus
 EOF
       fi
     fi
+  elif [[ "$family" == "guix" ]] || [[ "${desktop,,}" == *"gnome"* && "$session_type" == "wayland" ]]; then
+    cat > "$ibus_env" <<'EOF'
+# GNOME / KDE Plasma Wayland safe env: let Qt6 use native text-input-v3 (fixes Konsole)
+QT_IM_MODULES="wayland;ibus"
+XMODIFIERS=@im=ibus
+EOF
   else
     cat > "$ibus_env" <<'EOF'
 GTK_IM_MODULE=ibus
@@ -2808,26 +3012,7 @@ EOF
       fi
       ;;
     guix)
-      local ibus_gprof
-      for ibus_gprof in "$target_home/.bash_profile" "$target_home/.profile"; do
-        if ! grep -q "GUIX_PROFILE=" "$ibus_gprof" 2>/dev/null; then
-          cat >> "$ibus_gprof" <<'EOF'
-
-# Guix user profile
-export GUIX_PROFILE="$HOME/.guix-profile"
-[ -f "$GUIX_PROFILE/etc/profile" ] && . "$GUIX_PROFILE/etc/profile"
-EOF
-        fi
-        if ! grep -q "IBUS_COMPONENT_PATH" "$ibus_gprof" 2>/dev/null; then
-          cat >> "$ibus_gprof" <<'EOF'
-case ":${IBUS_COMPONENT_PATH:-}:" in
-  *":$HOME/.guix-profile/share/ibus/component:"*) ;;
-  *) export IBUS_COMPONENT_PATH="$HOME/.guix-profile/share/ibus/component${IBUS_COMPONENT_PATH:+:$IBUS_COMPONENT_PATH}" ;;
-esac
-EOF
-        fi
-        append_profile_env "$ibus_gprof" "$target_uid" "$target_gid" "ibus"
-      done
+      configure_guix_multi_de_session "ibus" "$target_home" "$target_uid" "$target_gid"
       ;;
   esac
 
@@ -2856,10 +3041,22 @@ EOF
       run_as_user_sh "$target_user" 'systemctl --user disable ibus 2>/dev/null || true; systemctl --user daemon-reload 2>/dev/null || true' || true
     fi
     configure_cutefish_input_method "ibus" "$target_home" "$target_uid" "$target_gid" "$target_user" "$session_type" "$desktop"
-  elif [[ ! "${desktop,,}" == *"gnome"* ]]; then
+  elif [[ "$family" == "guix" ]] || [[ ! "${desktop,,}" == *"gnome"* ]]; then
     local adir="$target_home/.config/autostart"
     mkdir -p "$adir"
-    cat > "$adir/ibus-daemon.desktop" <<'EOF'
+    if [[ "$family" == "guix" ]]; then
+      cat > "$adir/ibus-daemon.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=IBus Daemon
+Exec=sh -c '[ "${XDG_SESSION_TYPE:-}" != "wayland" ] && exec ibus-daemon -drxR'
+NotShowIn=GNOME;
+X-GNOME-Autostart-enabled=true
+Hidden=false
+NoDisplay=false
+EOF
+    else
+      cat > "$adir/ibus-daemon.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=IBus Daemon
@@ -2869,9 +3066,12 @@ X-GNOME-Autostart-enabled=true
 Hidden=false
 NoDisplay=false
 EOF
+    fi
     chown -R "$target_uid:$target_gid" "$adir"
     ok "$(msg "비-GNOME 데스크톱용 ibus-daemon 자동시작 등록 (NotShowIn=GNOME;)" "Registered ibus-daemon autostart for non-GNOME (NotShowIn=GNOME;)")"
-    write_openbox_autostart_ime "$target_home" "$target_uid" "$target_gid" "$desktop" "ibus"
+    if [[ "$family" != "guix" ]]; then
+      write_openbox_autostart_ime "$target_home" "$target_uid" "$target_gid" "$desktop" "ibus"
+    fi
   fi
 }
 
@@ -3632,12 +3832,7 @@ EOF
       su -s /bin/sh - "$TARGET_USER" -c "${_guix_env_prefix}${_guix_find}\"\$GUIX_BIN\" install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk"
       disable_conflicting_imes "fcitx5" "$TARGET_USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP"
       log "$(msg "[2/4] 환경변수 설정..." "[2/4] Configuring environment variables...")"
-      local gprof="$TARGET_HOME/.bash_profile"
-      [[ -f "$TARGET_HOME/.profile" && ! -f "$gprof" ]] && gprof="$TARGET_HOME/.profile"
-      if ! grep -q "GUIX_PROFILE=" "$gprof" 2>/dev/null; then
-        echo 'export GUIX_PROFILE="$HOME/.guix-profile"' >> "$gprof"
-      fi
-      append_profile_env "$gprof" "$TARGET_UID" "$TARGET_GID" "fcitx"
+      configure_guix_multi_de_session "fcitx" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
       log "$(msg "[3/4] Fcitx5 프로필·핫키 구성..." "[3/4] Configuring Fcitx5 profile and hotkeys...")"
       write_fcitx5_user_config "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
       log "$(msg "[4/4] 자동시작 등록..." "[4/4] Registering autostart...")"
