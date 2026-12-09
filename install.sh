@@ -248,7 +248,10 @@ else
 fi
 
 FORCE_C_MESSAGES=false
-if [[ "$IS_KO" == "false" ]] && [[ "$LOCALE_IS_KO" == "true" || "$LANG_OVERRIDE" == "en" || "${LC_MESSAGES:-}" == ko* || "${LANGUAGE:-}" == ko* ]]; then
+if [[ "$IS_KO" == "false" ]] && {
+  [[ "$LOCALE_IS_KO" == "true" || "$LANG_OVERRIDE" == "en" || "${LC_MESSAGES:-}" == ko* || "${LANGUAGE:-}" == ko* || "${LC_ALL:-}" == "C" || "${LC_ALL:-}" == "POSIX" || "${LC_MESSAGES:-}" == "C" || "${LC_MESSAGES:-}" == "POSIX" ]] ||
+  { [[ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]] && command -v fc-list >/dev/null 2>&1 && ! fc-list :lang=ko family 2>/dev/null | awk 'NR==1{f=1} END{exit !f}'; }
+}; then
   FORCE_C_MESSAGES=true
   if [[ -n "${LC_ALL:-}" ]]; then
     export LANG="${LANG:-$LC_ALL}"
@@ -400,21 +403,53 @@ run_as_user_sh() {
   fi
 }
 
+detect_user_dbus_bus() {
+  local _uid="$1"
+  if [[ -n "$_uid" && -S "/run/user/$_uid/bus" ]]; then
+    echo "unix:path=/run/user/$_uid/bus"
+    return 0
+  fi
+  [[ -n "$_uid" ]] || return 1
+  local _p _val
+  for _p in /proc/[0-9]*/environ; do
+    [[ -r "$_p" ]] || continue
+    [[ "$(stat -c %u "$_p" 2>/dev/null || true)" == "$_uid" ]] || continue
+    _val=$(tr '\0' '\n' < "$_p" 2>/dev/null | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p' | head -n1 || true)
+    if [[ -n "$_val" ]]; then
+      echo "$_val"
+      return 0
+    fi
+  done
+  return 1
+}
+
 run_user_gsettings() {
   local _u="$1" _uid="$2" _home="$3"
   shift 3
-  command -v gsettings >/dev/null 2>&1 || return 1
+  local _gs="gsettings"
+  if ! command -v gsettings >/dev/null 2>&1; then
+    if [[ -x "$_home/.guix-profile/bin/gsettings" ]]; then
+      _gs="$_home/.guix-profile/bin/gsettings"
+    else
+      return 1
+    fi
+  fi
   local -a _envs=("HOME=${_home:-/tmp}" "USER=$_u" "LOGNAME=$_u")
   if [[ -n "$_uid" && -d "/run/user/$_uid" ]]; then
     _envs+=("XDG_RUNTIME_DIR=/run/user/$_uid")
-    [[ -S "/run/user/$_uid/bus" ]] && _envs+=("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$_uid/bus")
   fi
+  local _bus
+  _bus=$(detect_user_dbus_bus "$_uid" || true)
+  [[ -n "$_bus" ]] && _envs+=("DBUS_SESSION_BUS_ADDRESS=$_bus")
   if [[ -d "$_home/.guix-profile/share" ]]; then
     _envs+=("XDG_DATA_DIRS=$_home/.guix-profile/share:/run/current-system/profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}")
   fi
-  local -a _cmd=(gsettings "$@")
-  if [[ -z "$_uid" || ! -S "/run/user/$_uid/bus" ]] && [[ "${1:-}" == "set" || "${1:-}" == "reset" ]] && command -v dbus-run-session >/dev/null 2>&1; then
-    _cmd=(dbus-run-session -- gsettings "$@")
+  if [[ -d "$_home/.guix-profile/lib/gio/modules" ]]; then
+    _envs+=("GIO_EXTRA_MODULES=$_home/.guix-profile/lib/gio/modules:/run/current-system/profile/lib/gio/modules")
+  fi
+  local -a _cmd=("$_gs" "$@")
+  if [[ -z "$_bus" ]] && [[ "${1:-}" == "set" || "${1:-}" == "reset" ]] && command -v dbus-run-session >/dev/null 2>&1; then
+    _cmd=(dbus-run-session -- "$_gs" "$@")
   fi
   if command -v runuser >/dev/null 2>&1; then
     runuser -u "$_u" -- env "${_envs[@]}" "${_cmd[@]}" </dev/null
@@ -929,10 +964,10 @@ print_preflight_summary_and_confirm() {
             "   - ibus write-cache, configure GNOME/ibus input sources (gsettings)\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xprofile\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
           ;;
         guix)
-          pkg_summary="   - su - $target_user: guix install ibus ibus-hangul font-google-noto-sans-cjk"
+          pkg_summary="   - su - $target_user: guix install ibus ibus-hangul font-google-noto-sans-cjk glib:bin dconf"
           cfg_summary=$(msg \
-            "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings)\n   - ~/.bash_profile (또는 ~/.profile) GUIX_PROFILE, IBUS_COMPONENT_PATH 및 ibus 환경변수 추가\n   - $target_home/.config/environment.d/ibus.conf\n   - 비-GNOME 데스크톱 시 $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 등록" \
-            "   - ibus write-cache, configure GNOME/ibus input sources (gsettings)\n   - Append GUIX_PROFILE, IBUS_COMPONENT_PATH & ibus env vars to ~/.bash_profile (or ~/.profile)\n   - $target_home/.config/environment.d/ibus.conf\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
+            "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings/dconf)\n   - ~/.bash_profile 및 ~/.profile GUIX_PROFILE, IBUS_COMPONENT_PATH, ibus 환경변수 추가\n   - $target_home/.config/environment.d/ibus.conf\n   - 비-GNOME 데스크톱 시 $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 등록" \
+            "   - ibus write-cache, configure GNOME/ibus input sources (gsettings/dconf)\n   - Append GUIX_PROFILE, IBUS_COMPONENT_PATH & ibus env vars to ~/.bash_profile and ~/.profile\n   - $target_home/.config/environment.d/ibus.conf\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
           ;;
       esac
 
@@ -2583,44 +2618,57 @@ configure_ibus_user_session() {
     ibus_extra_env=(
       "PATH=$_gp/bin:/run/current-system/profile/bin:$PATH"
       "XDG_DATA_DIRS=$_gp/share:/run/current-system/profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+      "GIO_EXTRA_MODULES=$_gp/lib/gio/modules:/run/current-system/profile/lib/gio/modules"
       "IBUS_COMPONENT_PATH=$_gp/share/ibus/component:/run/current-system/profile/share/ibus/component"
     )
-    ibus_sh_prefix="export PATH=\"\$HOME/.guix-profile/bin:/run/current-system/profile/bin:\$PATH\" IBUS_COMPONENT_PATH=\"\$HOME/.guix-profile/share/ibus/component:/run/current-system/profile/share/ibus/component\"; "
+    ibus_sh_prefix="export PATH=\"\$HOME/.guix-profile/bin:/run/current-system/profile/bin:\$PATH\" XDG_DATA_DIRS=\"\$HOME/.guix-profile/share:/run/current-system/profile/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}\" GIO_EXTRA_MODULES=\"\$HOME/.guix-profile/lib/gio/modules:/run/current-system/profile/lib/gio/modules\" IBUS_COMPONENT_PATH=\"\$HOME/.guix-profile/share/ibus/component:/run/current-system/profile/share/ibus/component\"; "
   fi
-  if [[ -S "/run/user/$target_uid/bus" ]] && command -v sudo >/dev/null 2>&1; then
-    local bus="unix:path=/run/user/$target_uid/bus"
-    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
-      gsettings set org.gnome.desktop.input-sources sources "$sources" 2>/dev/null || true
-    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
-      gsettings set org.freedesktop.ibus.general preload-engines "$preload" 2>/dev/null || true
-    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
-      gsettings set org.freedesktop.ibus.general engines-order "$preload" 2>/dev/null || true
-    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
-      gsettings set org.freedesktop.ibus.general.hotkey triggers "$triggers" 2>/dev/null || true
-    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
-      gsettings set org.freedesktop.ibus.engine.hangul switch-keys "$hangul_switch_keys" 2>/dev/null || true
-    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
-      gsettings set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' 2>/dev/null || true
-    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
+  local bus
+  bus=$(detect_user_dbus_bus "$target_uid" || true)
+  if [[ -n "$bus" ]] && command -v sudo >/dev/null 2>&1; then
+    local _ibus_xrd=""
+    [[ -d "/run/user/$target_uid" ]] && _ibus_xrd="XDG_RUNTIME_DIR=/run/user/$target_uid"
+    _set_gs_dconf_sudo() {
+      local _schema="$1" _key="$2" _gs_val="$3" _dc_path="$4" _dc_val="$5"
+      sudo -u "$target_user" env ${_ibus_xrd:+"$_ibus_xrd"} DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
+        gsettings set "$_schema" "$_key" "$_gs_val" 2>/dev/null || \
+      sudo -u "$target_user" env ${_ibus_xrd:+"$_ibus_xrd"} DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
+        dconf write "$_dc_path" "$_dc_val" 2>/dev/null || true
+    }
+    _set_gs_dconf_sudo org.gnome.desktop.input-sources sources "$sources" /org/gnome/desktop/input-sources/sources "$sources"
+    _set_gs_dconf_sudo org.freedesktop.ibus.general preload-engines "$preload" /org/freedesktop/ibus/general/preload-engines "$preload"
+    _set_gs_dconf_sudo org.freedesktop.ibus.general engines-order "$preload" /org/freedesktop/ibus/general/engines-order "$preload"
+    _set_gs_dconf_sudo org.freedesktop.ibus.general.hotkey triggers "$triggers" /org/freedesktop/ibus/general/hotkey/triggers "$triggers"
+    _set_gs_dconf_sudo org.freedesktop.ibus.engine.hangul switch-keys "$hangul_switch_keys" /org/freedesktop/ibus/engine/hangul/switch-keys "'$hangul_switch_keys'"
+    _set_gs_dconf_sudo org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' /org/freedesktop/ibus/engine/hangul/initial-input-mode "'latin'"
+    sudo -u "$target_user" env ${_ibus_xrd:+"$_ibus_xrd"} DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
       ibus write-cache 2>/dev/null || true
-    if command -v systemctl >/dev/null 2>&1; then
+    if command -v systemctl >/dev/null 2>&1 && [[ -S "/run/user/$target_uid/bus" ]]; then
       sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
         systemctl --user disable fcitx5 2>/dev/null || true
     fi
     if proc_running "$target_uid" "ibus-daemon"; then
-      sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
+      sudo -u "$target_user" env ${_ibus_xrd:+"$_ibus_xrd"} DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
         ibus restart 2>/dev/null || true
       sleep 1
-      sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
+      sudo -u "$target_user" env ${_ibus_xrd:+"$_ibus_xrd"} DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
         ibus engine hangul 2>/dev/null || true
     fi
   else
-    run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.gnome.desktop.input-sources sources "$sources" 2>/dev/null || true
-    run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.general preload-engines "$preload" 2>/dev/null || true
-    run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.general engines-order "$preload" 2>/dev/null || true
-    run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.general.hotkey triggers "$triggers" 2>/dev/null || true
-    run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.engine.hangul switch-keys "$hangul_switch_keys" 2>/dev/null || true
-    run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' 2>/dev/null || true
+    _set_gs_dconf_fallback() {
+      local _schema="$1" _key="$2" _gs_val="$3" _dc_path="$4" _dc_val="$5"
+      if ! run_user_gsettings "$target_user" "$target_uid" "$target_home" set "$_schema" "$_key" "$_gs_val" 2>/dev/null; then
+        local _dc_esc
+        _dc_esc=$(printf '%s' "$_dc_val" | sed "s/'/'\\\\''/g")
+        run_as_user_sh "$target_user" "${ibus_sh_prefix}if command -v dbus-run-session >/dev/null 2>&1; then dbus-run-session -- dconf write '$_dc_path' '$_dc_esc'; else dconf write '$_dc_path' '$_dc_esc'; fi" 2>/dev/null || true
+      fi
+    }
+    _set_gs_dconf_fallback org.gnome.desktop.input-sources sources "$sources" /org/gnome/desktop/input-sources/sources "$sources"
+    _set_gs_dconf_fallback org.freedesktop.ibus.general preload-engines "$preload" /org/freedesktop/ibus/general/preload-engines "$preload"
+    _set_gs_dconf_fallback org.freedesktop.ibus.general engines-order "$preload" /org/freedesktop/ibus/general/engines-order "$preload"
+    _set_gs_dconf_fallback org.freedesktop.ibus.general.hotkey triggers "$triggers" /org/freedesktop/ibus/general/hotkey/triggers "$triggers"
+    _set_gs_dconf_fallback org.freedesktop.ibus.engine.hangul switch-keys "$hangul_switch_keys" /org/freedesktop/ibus/engine/hangul/switch-keys "'$hangul_switch_keys'"
+    _set_gs_dconf_fallback org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' /org/freedesktop/ibus/engine/hangul/initial-input-mode "'latin'"
     run_as_user_sh "$target_user" "${ibus_sh_prefix}ibus write-cache" 2>/dev/null || true
     run_as_user_sh "$target_user" "systemctl --user disable fcitx5 2>/dev/null || true" || true
     if proc_running "$target_uid" "ibus-daemon"; then
@@ -2760,25 +2808,26 @@ EOF
       fi
       ;;
     guix)
-      local ibus_gprof="$target_home/.bash_profile"
-      [[ -f "$target_home/.profile" && ! -f "$ibus_gprof" ]] && ibus_gprof="$target_home/.profile"
-      if ! grep -q "GUIX_PROFILE=" "$ibus_gprof" 2>/dev/null; then
-        cat >> "$ibus_gprof" <<'EOF'
+      local ibus_gprof
+      for ibus_gprof in "$target_home/.bash_profile" "$target_home/.profile"; do
+        if ! grep -q "GUIX_PROFILE=" "$ibus_gprof" 2>/dev/null; then
+          cat >> "$ibus_gprof" <<'EOF'
 
 # Guix user profile
 export GUIX_PROFILE="$HOME/.guix-profile"
 [ -f "$GUIX_PROFILE/etc/profile" ] && . "$GUIX_PROFILE/etc/profile"
 EOF
-      fi
-      if ! grep -q "IBUS_COMPONENT_PATH" "$ibus_gprof" 2>/dev/null; then
-        cat >> "$ibus_gprof" <<'EOF'
+        fi
+        if ! grep -q "IBUS_COMPONENT_PATH" "$ibus_gprof" 2>/dev/null; then
+          cat >> "$ibus_gprof" <<'EOF'
 case ":${IBUS_COMPONENT_PATH:-}:" in
   *":$HOME/.guix-profile/share/ibus/component:"*) ;;
   *) export IBUS_COMPONENT_PATH="$HOME/.guix-profile/share/ibus/component${IBUS_COMPONENT_PATH:+:$IBUS_COMPONENT_PATH}" ;;
 esac
 EOF
-      fi
-      append_profile_env "$ibus_gprof" "$target_uid" "$target_gid" "ibus"
+        fi
+        append_profile_env "$ibus_gprof" "$target_uid" "$target_gid" "ibus"
+      done
       ;;
   esac
 
@@ -2973,7 +3022,7 @@ install_ibus_for_family() {
       fi
       local _guix_find='GUIX_BIN=guix; [ -x "$HOME/.config/guix/current/bin/guix" ] && GUIX_BIN="$HOME/.config/guix/current/bin/guix"; '
       log "$(msg "[1/3] ibus-hangul 및 한글 폰트 패키지 설치 (guix install)..." "[1/3] Installing ibus-hangul + Korean fonts (guix install)...")"
-      su -s /bin/sh - "$TARGET_USER" -c "${_guix_env_prefix}${_guix_find}\"\$GUIX_BIN\" install ibus ibus-hangul font-google-noto-sans-cjk"
+      su -s /bin/sh - "$TARGET_USER" -c "${_guix_env_prefix}${_guix_find}\"\$GUIX_BIN\" install ibus ibus-hangul font-google-noto-sans-cjk glib:bin dconf"
       su -s /bin/sh - "$TARGET_USER" -c "${_guix_env_prefix}command -v fc-cache >/dev/null 2>&1 && fc-cache -f >/dev/null 2>&1 || true" || true
       ;;
     *)
