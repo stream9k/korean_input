@@ -848,7 +848,7 @@ print_preflight_summary_and_confirm() {
           ;;
         opensuse|opensuse-transactional)
           if [[ "$family" == "opensuse-transactional" ]]; then
-            pkg_summary="   - transactional-update pkg install: ibus, ibus-hangul, google-noto-sans-cjk-fonts"
+            pkg_summary="   - zypper refresh && transactional-update pkg install: ibus, ibus-hangul, google-noto-sans-cjk-fonts"
             extra_warn=$(msg \
               " ${ICO_WARN} 참고: Transactional OS이므로 설치 완료 후 반드시 재부팅이 필요합니다." \
               " ${ICO_WARN} Note: Transactional OS - a system reboot will be required after installation.")
@@ -888,7 +888,9 @@ print_preflight_summary_and_confirm() {
             "   - ibus write-cache, configure GNOME/ibus input sources (gsettings)\n   - $target_home/.config/environment.d/ibus.conf, /etc/environment\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
           ;;
         gentoo)
-          pkg_summary="   - emerge --noreplace: app-i18n/ibus, app-i18n/ibus-hangul"
+          pkg_summary=$(msg \
+            "   - (트리 미동기화 시 emerge-webrsync) emerge --noreplace: app-i18n/ibus, app-i18n/ibus-hangul" \
+            "   - (emerge-webrsync if tree missing) emerge --noreplace: app-i18n/ibus, app-i18n/ibus-hangul")
           cfg_summary=$(msg \
             "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings)\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xprofile\n   - 비-GNOME 데스크톱 시 $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 등록" \
             "   - ibus write-cache, configure GNOME/ibus input sources (gsettings)\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xprofile\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
@@ -1027,7 +1029,9 @@ print_preflight_summary_and_confirm() {
             "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop and one-shot first-login guide")
           ;;
         gentoo)
-          pkg_summary="   - emerge --noreplace: app-i18n/fcitx:5, fcitx-hangul:5, fcitx-gtk:5, fcitx-qt:5, fcitx-configtool:5"
+          pkg_summary=$(msg \
+            "   - (트리 미동기화 시 emerge-webrsync) emerge --noreplace: app-i18n/fcitx:5, fcitx-hangul:5, fcitx-gtk:5, fcitx-qt:5, fcitx-configtool:5" \
+            "   - (emerge-webrsync if tree missing) emerge --noreplace: app-i18n/fcitx:5, fcitx-hangul:5, fcitx-gtk:5, fcitx-qt:5, fcitx-configtool:5")
           cfg_summary=$(msg \
             "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, $target_home/.xprofile\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록" \
             "   - $target_home/.config/environment.d/fcitx5.conf, /etc/environment, $target_home/.xprofile\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop and one-shot first-login guide")
@@ -1036,7 +1040,7 @@ print_preflight_summary_and_confirm() {
           if [[ "$mandriva_pkg_mgr" == "apt-get" ]]; then
             pkg_summary="   - apt-get update && apt-get install -y: fcitx5, fcitx5-hangul, fcitx5-configtool"
           elif [[ "$mandriva_pkg_mgr" == "urpmi" ]]; then
-            pkg_summary="   - urpmi --auto: fcitx5, fcitx5-hangul, fcitx5-gtk, fcitx5-qt, fcitx5-configtool"
+            pkg_summary="   - urpmi.update -a && urpmi --auto: fcitx5, fcitx5-hangul, fcitx5-gtk, fcitx5-qt, fcitx5-configtool"
           else
             pkg_summary="   - dnf install -y: fcitx5, fcitx5-hangul, fcitx5-gtk, fcitx5-qt, fcitx5-configtool"
           fi
@@ -2782,6 +2786,22 @@ alpine_install_apk_pkgs() {
   apk add "${pkgs[@]}"
 }
 
+ensure_gentoo_portage_tree() {
+  local gentoo_repo=""
+  if command -v portageq >/dev/null 2>&1; then
+    gentoo_repo=$(portageq get_repo_path / gentoo 2>/dev/null || true)
+  fi
+  if [[ ( -z "$gentoo_repo" || ! -d "$gentoo_repo/app-i18n" ) && ! -d /var/db/repos/gentoo/app-i18n && ! -d /usr/portage/app-i18n ]]; then
+    if command -v emerge-webrsync >/dev/null 2>&1; then
+      info "$(msg "Portage 트리가 비어 있어 emerge-webrsync로 초기 동기화를 진행합니다..." "Portage tree is missing; running emerge-webrsync for initial sync...")"
+      emerge-webrsync
+    elif command -v emerge >/dev/null 2>&1; then
+      info "$(msg "Portage 트리가 비어 있어 emerge --sync로 초기 동기화를 진행합니다..." "Portage tree is missing; running emerge --sync for initial sync...")"
+      emerge --sync
+    fi
+  fi
+}
+
 install_ibus_for_family() {
   local family="$1"
   case "$family" in
@@ -2843,6 +2863,7 @@ install_ibus_for_family() {
     opensuse-transactional)
       need_reboot=true
       log "$(msg "[1/3] ibus-hangul 및 한글 폰트 패키지 설치 (transactional-update)..." "[1/3] Installing ibus-hangul + Korean fonts (transactional-update)...")"
+      zypper --non-interactive --gpg-auto-import-keys refresh || true
       transactional-update --non-interactive pkg install ibus ibus-hangul google-noto-sans-cjk-fonts
       ;;
     rhel-family)
@@ -2866,6 +2887,7 @@ install_ibus_for_family() {
       ;;
     gentoo)
       log "$(msg "[1/3] ibus-hangul 패키지 설치 (emerge)..." "[1/3] Installing ibus-hangul (emerge)...")"
+      ensure_gentoo_portage_tree
       emerge --noreplace app-i18n/ibus app-i18n/ibus-hangul
       ;;
     *)
@@ -3399,6 +3421,7 @@ EOF
 
     gentoo)
       log "$(msg "[1/4] fcitx5 패키지 설치 (emerge)..." "[1/4] Installing fcitx5 (emerge)...")"
+      ensure_gentoo_portage_tree
       emerge --noreplace \
         app-i18n/fcitx:5 app-i18n/fcitx-hangul:5 \
         app-i18n/fcitx-gtk:5 app-i18n/fcitx-qt:5 app-i18n/fcitx-configtool:5
@@ -3418,6 +3441,9 @@ EOF
         dnf)
           dnf install -y fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool ;;
         urpmi)
+          if command -v urpmi.update >/dev/null 2>&1; then
+            urpmi.update -a || warn "$(msg "일부 urpmi 저장소 갱신 실패 (계속 진행)" "Some urpmi media updates failed (continuing)")"
+          fi
           urpmi --auto fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool ;;
         apt-get)
           apt-get update && apt-get install -y fcitx5 fcitx5-hangul fcitx5-configtool ;;

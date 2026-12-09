@@ -1130,7 +1130,7 @@ main() {
     _pkg_summary="   - dnf install -y: fcitx5, fcitx5-hangul, fcitx5-gtk, fcitx5-qt, fcitx5-configtool"
   elif command -v urpmi >/dev/null 2>&1; then
     _pkg_mgr="urpmi"
-    _pkg_summary="   - urpmi --auto: fcitx5, fcitx5-hangul, fcitx5-gtk, fcitx5-qt, fcitx5-configtool"
+    _pkg_summary="   - urpmi.update -a && urpmi --auto: fcitx5, fcitx5-hangul, fcitx5-gtk, fcitx5-qt, fcitx5-configtool"
   elif command -v apt-get >/dev/null 2>&1; then
     _pkg_mgr="apt-get"
     _pkg_summary="   - apt-get update && apt-get install -y: fcitx5, fcitx5-hangul, fcitx5-configtool"
@@ -1159,6 +1159,9 @@ main() {
     dnf)
       dnf install -y fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool ;;
     urpmi)
+      if command -v urpmi.update >/dev/null 2>&1; then
+        urpmi.update -a || warn "일부 urpmi 저장소 갱신 실패 (계속 진행)"
+      fi
       urpmi --auto fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool ;;
     apt-get)
       apt-get update && apt-get install -y fcitx5 fcitx5-hangul fcitx5-configtool ;;

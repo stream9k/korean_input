@@ -1124,7 +1124,7 @@ main() {
   local _kde6_wayland
   _kde6_wayland=$(is_kde6_wayland "$_kde_will" "$SESSION_TYPE")
 
-  local _pkg_summary="   - emerge --noreplace: app-i18n/fcitx:5, app-i18n/fcitx-hangul:5,\n     app-i18n/fcitx-gtk:5, app-i18n/fcitx-qt:5, app-i18n/fcitx-configtool:5"
+  local _pkg_summary="   - (트리 미동기화 시 emerge-webrsync) emerge --noreplace: app-i18n/fcitx:5, app-i18n/fcitx-hangul:5,\n     app-i18n/fcitx-gtk:5, app-i18n/fcitx-qt:5, app-i18n/fcitx-configtool:5"
   local _cfg_summary="   - /etc/environment, $TARGET_HOME/.xprofile\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록"
   _cfg_summary=$(append_kde_cfg_line "$_kde_will" "$TARGET_HOME" "$_cfg_summary" "$_kde6_wayland")
   local _extra_warn
@@ -1142,6 +1142,19 @@ main() {
 
   # 1. Portage 패키지 설치
   log "[1/4] fcitx5 패키지 설치 (emerge)..."
+  local _gentoo_repo=""
+  if command -v portageq >/dev/null 2>&1; then
+    _gentoo_repo=$(portageq get_repo_path / gentoo 2>/dev/null || true)
+  fi
+  if [[ ( -z "$_gentoo_repo" || ! -d "$_gentoo_repo/app-i18n" ) && ! -d /var/db/repos/gentoo/app-i18n && ! -d /usr/portage/app-i18n ]]; then
+    if command -v emerge-webrsync >/dev/null 2>&1; then
+      info "Portage 트리가 비어 있어 emerge-webrsync로 초기 동기화를 진행합니다..."
+      emerge-webrsync
+    elif command -v emerge >/dev/null 2>&1; then
+      info "Portage 트리가 비어 있어 emerge --sync로 초기 동기화를 진행합니다..."
+      emerge --sync
+    fi
+  fi
   emerge --noreplace \
     app-i18n/fcitx:5 app-i18n/fcitx-hangul:5 \
     app-i18n/fcitx-gtk:5 app-i18n/fcitx-qt:5 app-i18n/fcitx-configtool:5

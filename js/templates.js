@@ -4070,7 +4070,7 @@ main() {
     opensuse|opensuse-transactional)
       if [[ "$_ibus_family" == "opensuse-transactional" ]]; then
         _need_reboot=true
-        _pkg_summary="   - transactional-update --non-interactive pkg install: ibus, ibus-hangul, google-noto-sans-cjk-fonts"
+        _pkg_summary="   - zypper refresh && transactional-update --non-interactive pkg install: ibus, ibus-hangul, google-noto-sans-cjk-fonts"
         _extra_warn=" ⚠️  참고: Transactional OS이므로 설치 완료 후 반드시 재부팅이 필요합니다."
       else
         _pkg_summary="   - zypper --non-interactive install -y: ibus, ibus-hangul, google-noto-sans-cjk-fonts"
@@ -4164,6 +4164,7 @@ main() {
       ;;
     opensuse-transactional)
       log "[1/3] ibus-hangul 및 한글 폰트 설치 (transactional-update)..."
+      zypper --non-interactive --gpg-auto-import-keys refresh || true
       transactional-update --non-interactive pkg install ibus ibus-hangul google-noto-sans-cjk-fonts
       ;;
   esac
@@ -7255,7 +7256,7 @@ main() {
   local _kde6_wayland
   _kde6_wayland=$(is_kde6_wayland "$_kde_will" "$SESSION_TYPE")
 
-  local _pkg_summary="   - emerge --noreplace: app-i18n/fcitx:5, app-i18n/fcitx-hangul:5,\\n     app-i18n/fcitx-gtk:5, app-i18n/fcitx-qt:5, app-i18n/fcitx-configtool:5"
+  local _pkg_summary="   - (트리 미동기화 시 emerge-webrsync) emerge --noreplace: app-i18n/fcitx:5, app-i18n/fcitx-hangul:5,\\n     app-i18n/fcitx-gtk:5, app-i18n/fcitx-qt:5, app-i18n/fcitx-configtool:5"
   local _cfg_summary="   - /etc/environment, $TARGET_HOME/.xprofile\\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록"
   _cfg_summary=$(append_kde_cfg_line "$_kde_will" "$TARGET_HOME" "$_cfg_summary" "$_kde6_wayland")
   local _extra_warn
@@ -7277,6 +7278,19 @@ main() {
 
   # 1. Portage 패키지 설치
   log "[1/4] fcitx5 패키지 설치 (emerge)..."
+  local _gentoo_repo=""
+  if command -v portageq >/dev/null 2>&1; then
+    _gentoo_repo=$(portageq get_repo_path / gentoo 2>/dev/null || true)
+  fi
+  if [[ ( -z "$_gentoo_repo" || ! -d "$_gentoo_repo/app-i18n" ) && ! -d /var/db/repos/gentoo/app-i18n && ! -d /usr/portage/app-i18n ]]; then
+    if command -v emerge-webrsync >/dev/null 2>&1; then
+      info "Portage 트리가 비어 있어 emerge-webrsync로 초기 동기화를 진행합니다..."
+      emerge-webrsync
+    elif command -v emerge >/dev/null 2>&1; then
+      info "Portage 트리가 비어 있어 emerge --sync로 초기 동기화를 진행합니다..."
+      emerge --sync
+    fi
+  fi
   emerge --noreplace \\
     app-i18n/fcitx:5 app-i18n/fcitx-hangul:5 \\
     app-i18n/fcitx-gtk:5 app-i18n/fcitx-qt:5 app-i18n/fcitx-configtool:5
@@ -7428,7 +7442,7 @@ main() {
     _pkg_summary="   - dnf install -y: fcitx5, fcitx5-hangul, fcitx5-gtk, fcitx5-qt, fcitx5-configtool"
   elif command -v urpmi >/dev/null 2>&1; then
     _pkg_mgr="urpmi"
-    _pkg_summary="   - urpmi --auto: fcitx5, fcitx5-hangul, fcitx5-gtk, fcitx5-qt, fcitx5-configtool"
+    _pkg_summary="   - urpmi.update -a && urpmi --auto: fcitx5, fcitx5-hangul, fcitx5-gtk, fcitx5-qt, fcitx5-configtool"
   elif command -v apt-get >/dev/null 2>&1; then
     _pkg_mgr="apt-get"
     _pkg_summary="   - apt-get update && apt-get install -y: fcitx5, fcitx5-hangul, fcitx5-configtool"
@@ -7461,6 +7475,9 @@ main() {
     dnf)
       dnf install -y fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool ;;
     urpmi)
+      if command -v urpmi.update >/dev/null 2>&1; then
+        urpmi.update -a || warn "일부 urpmi 저장소 갱신 실패 (계속 진행)"
+      fi
       urpmi --auto fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool ;;
     apt-get)
       apt-get update && apt-get install -y fcitx5 fcitx5-hangul fcitx5-configtool ;;

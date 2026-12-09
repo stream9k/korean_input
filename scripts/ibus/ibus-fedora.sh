@@ -1215,7 +1215,7 @@ main() {
     opensuse|opensuse-transactional)
       if [[ "$_ibus_family" == "opensuse-transactional" ]]; then
         _need_reboot=true
-        _pkg_summary="   - transactional-update --non-interactive pkg install: ibus, ibus-hangul, google-noto-sans-cjk-fonts"
+        _pkg_summary="   - zypper refresh && transactional-update --non-interactive pkg install: ibus, ibus-hangul, google-noto-sans-cjk-fonts"
         _extra_warn=" ⚠️  참고: Transactional OS이므로 설치 완료 후 반드시 재부팅이 필요합니다."
       else
         _pkg_summary="   - zypper --non-interactive install -y: ibus, ibus-hangul, google-noto-sans-cjk-fonts"
@@ -1309,6 +1309,7 @@ main() {
       ;;
     opensuse-transactional)
       log "[1/3] ibus-hangul 및 한글 폰트 설치 (transactional-update)..."
+      zypper --non-interactive --gpg-auto-import-keys refresh || true
       transactional-update --non-interactive pkg install ibus ibus-hangul google-noto-sans-cjk-fonts
       ;;
   esac
