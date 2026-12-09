@@ -89,19 +89,39 @@ sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh
 
 ## ✅ 직접 테스트 완료한 배포판
 
-실제 환경(VM / 실기기)에서 직접 설치해가며 수정·검증한 배포판/에디션 목록입니다.
+아래 목록은 직접 설치해가며 수정한 배포판 (DE)입니다. 테스트하면서 계속 늘어납니다.
 
 * **EndeavourOS Titan Nova** (KDE)
 * **Omarchy** (Hyprland)
 * **Garuda Linux** (KDE)
 * **Bodhi Linux** (Moksha)
 * **Loc-OS** (LXDE)
-* **Sparky7 Multimedia** (Xfce)
 * **openSUSE-Tumbleweed** (KDE / GNOME / Xfce)
 * **Rocky Linux** (KDE / GNOME / Xfce)
 * **Bazzite** (GNOME)
 * **LMDE7** (Cinnamon)
 * **CachyOS** (KDE)
+* **NixOS** (KDE)
+* **MXarch - MXlinux arch-based user respin** (KDE)
+* **SparkyLinux Multimedia** (Xfce)
+* **SparkyLinux** (LXQT / minimalgui)
+* **Peppermint OS Debian** (Xfce)
+* **Peppermint OS Devuan** (Xfce)
+* **PepVoid** (Xfce)
+* **Archcraft** (Openbox / Sway / Bspwm)
+* **Pop!_OS 26.04 LTS** (COSMIC)
+* **CutefishOS** (Cutefish DE)
+* **Nixbook OS** (Cinnamon)
+* **antiX Linux** (iceWM)
+* **Nobara Linux** (Tessel)
+* **Aurora Linux** (KDE)
+* **Alpine Linux** (Xfce / GNOME / KDE / MATE / Sway / LXQt)
+* **Linux Mint 27 “Adrien” – BETA** (Cinnamon / MATE / Xfce)
+* **PikaOS** (GNOME)
+
+### ⚠️ 스크립트 미적용 / 미지원 (권장 자체 입력기 존재)
+* **Q4OS**
+* **LordOS**
 
 ---
 

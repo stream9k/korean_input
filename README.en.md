@@ -90,19 +90,39 @@ Representative one-liners from our **199 pre-generated scripts across 19 familie
 
 ## ✅ Verified Distributions (Hands-On Tested)
 
-Distributions and editions directly installed, tested, and refined in real environments (VM / bare metal) for Korean input:
+Distributions and desktop environments directly installed, tested, and refined in real environments. This list continues to grow as more distros are tested:
 
 * **EndeavourOS Titan Nova** (KDE)
 * **Omarchy** (Hyprland)
 * **Garuda Linux** (KDE)
 * **Bodhi Linux** (Moksha)
 * **Loc-OS** (LXDE)
-* **Sparky7 Multimedia** (Xfce)
 * **openSUSE-Tumbleweed** (KDE / GNOME / Xfce)
 * **Rocky Linux** (KDE / GNOME / Xfce)
 * **Bazzite** (GNOME)
 * **LMDE7** (Cinnamon)
 * **CachyOS** (KDE)
+* **NixOS** (KDE)
+* **MXarch - MXlinux arch-based user respin** (KDE)
+* **SparkyLinux Multimedia** (Xfce)
+* **SparkyLinux** (LXQT / minimalgui)
+* **Peppermint OS Debian** (Xfce)
+* **Peppermint OS Devuan** (Xfce)
+* **PepVoid** (Xfce)
+* **Archcraft** (Openbox / Sway / Bspwm)
+* **Pop!_OS 26.04 LTS** (COSMIC)
+* **CutefishOS** (Cutefish DE)
+* **Nixbook OS** (Cinnamon)
+* **antiX Linux** (iceWM)
+* **Nobara Linux** (Tessel)
+* **Aurora Linux** (KDE)
+* **Alpine Linux** (Xfce / GNOME / KDE / MATE / Sway / LXQt)
+* **Linux Mint 27 “Adrien” – BETA** (Cinnamon / MATE / Xfce)
+* **PikaOS** (GNOME)
+
+### ⚠️ Not Recommended / Unsupported (Built-in IME Provided)
+* **Q4OS**
+* **LordOS**
 
 ---
 
