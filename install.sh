@@ -409,6 +409,9 @@ run_user_gsettings() {
     _envs+=("XDG_RUNTIME_DIR=/run/user/$_uid")
     [[ -S "/run/user/$_uid/bus" ]] && _envs+=("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$_uid/bus")
   fi
+  if [[ -d "$_home/.guix-profile/share" ]]; then
+    _envs+=("XDG_DATA_DIRS=$_home/.guix-profile/share:/run/current-system/profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}")
+  fi
   local -a _cmd=(gsettings "$@")
   if [[ -z "$_uid" || ! -S "/run/user/$_uid/bus" ]] && [[ "${1:-}" == "set" || "${1:-}" == "reset" ]] && command -v dbus-run-session >/dev/null 2>&1; then
     _cmd=(dbus-run-session -- gsettings "$@")
@@ -728,6 +731,8 @@ print_preflight_summary_and_confirm() {
           fi
         elif [[ "$family" == "solus" ]]; then
           ime_display=$(msg "ibus-hangul (Solus 권장 — 공식 저장소 표준)" "ibus-hangul (recommended for Solus — official repo standard)")
+        elif [[ "$family" == "guix" ]]; then
+          ime_display=$(msg "ibus-hangul (Guix 권장 — guix pull 없이 즉시 설치 / fcitx5 변경 가능)" "ibus-hangul (recommended for Guix — installs without guix pull / switchable to fcitx5)")
         else
           ime_display=$(msg "ibus-hangul (antiX 권장 / fcitx5·kime 변경 가능)" "ibus-hangul (recommended for antiX / switchable to fcitx5/kime)")
         fi
@@ -922,6 +927,12 @@ print_preflight_summary_and_confirm() {
           cfg_summary=$(msg \
             "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings)\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xprofile\n   - 비-GNOME 데스크톱 시 $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 등록" \
             "   - ibus write-cache, configure GNOME/ibus input sources (gsettings)\n   - $target_home/.config/environment.d/ibus.conf, $target_home/.xprofile\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
+          ;;
+        guix)
+          pkg_summary="   - su - $target_user: guix install ibus ibus-hangul font-google-noto-sans-cjk"
+          cfg_summary=$(msg \
+            "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings)\n   - ~/.bash_profile (또는 ~/.profile) GUIX_PROFILE, IBUS_COMPONENT_PATH 및 ibus 환경변수 추가\n   - $target_home/.config/environment.d/ibus.conf\n   - 비-GNOME 데스크톱 시 $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 등록" \
+            "   - ibus write-cache, configure GNOME/ibus input sources (gsettings)\n   - Append GUIX_PROFILE, IBUS_COMPONENT_PATH & ibus env vars to ~/.bash_profile (or ~/.profile)\n   - $target_home/.config/environment.d/ibus.conf\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
           ;;
       esac
 
@@ -1364,7 +1375,7 @@ detect_family() {
 
 family_supports_ibus() {
   case "$1" in
-    rhel-family|debian-family|arch-family|fedora|fedora-atomic|opensuse|opensuse-transactional|vanilla|steamos|void|alpine|solus|gentoo|nixos)
+    rhel-family|debian-family|arch-family|fedora|fedora-atomic|opensuse|opensuse-transactional|vanilla|steamos|void|alpine|solus|gentoo|nixos|guix)
       return 0 ;;
     *)
       return 1 ;;
@@ -2565,31 +2576,42 @@ configure_ibus_user_session() {
   local preload="['hangul']"
   local triggers="['<Super>space']"
   local hangul_switch_keys="Hangul,Control+space"
+  local -a ibus_extra_env=()
+  local ibus_sh_prefix=""
+  if [[ "$family" == "guix" ]]; then
+    local _gp="$target_home/.guix-profile"
+    ibus_extra_env=(
+      "PATH=$_gp/bin:/run/current-system/profile/bin:$PATH"
+      "XDG_DATA_DIRS=$_gp/share:/run/current-system/profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+      "IBUS_COMPONENT_PATH=$_gp/share/ibus/component:/run/current-system/profile/share/ibus/component"
+    )
+    ibus_sh_prefix="export PATH=\"\$HOME/.guix-profile/bin:/run/current-system/profile/bin:\$PATH\" IBUS_COMPONENT_PATH=\"\$HOME/.guix-profile/share/ibus/component:/run/current-system/profile/share/ibus/component\"; "
+  fi
   if [[ -S "/run/user/$target_uid/bus" ]] && command -v sudo >/dev/null 2>&1; then
     local bus="unix:path=/run/user/$target_uid/bus"
-    sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
+    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
       gsettings set org.gnome.desktop.input-sources sources "$sources" 2>/dev/null || true
-    sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
+    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
       gsettings set org.freedesktop.ibus.general preload-engines "$preload" 2>/dev/null || true
-    sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
+    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
       gsettings set org.freedesktop.ibus.general engines-order "$preload" 2>/dev/null || true
-    sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
+    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
       gsettings set org.freedesktop.ibus.general.hotkey triggers "$triggers" 2>/dev/null || true
-    sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
+    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
       gsettings set org.freedesktop.ibus.engine.hangul switch-keys "$hangul_switch_keys" 2>/dev/null || true
-    sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
+    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
       gsettings set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' 2>/dev/null || true
-    sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
+    sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
       ibus write-cache 2>/dev/null || true
     if command -v systemctl >/dev/null 2>&1; then
       sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
         systemctl --user disable fcitx5 2>/dev/null || true
     fi
     if proc_running "$target_uid" "ibus-daemon"; then
-      sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
+      sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
         ibus restart 2>/dev/null || true
       sleep 1
-      sudo -u "$target_user" XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" \
+      sudo -u "$target_user" env XDG_RUNTIME_DIR="/run/user/$target_uid" DBUS_SESSION_BUS_ADDRESS="$bus" ${ibus_extra_env[@]+"${ibus_extra_env[@]}"} \
         ibus engine hangul 2>/dev/null || true
     fi
   else
@@ -2599,12 +2621,12 @@ configure_ibus_user_session() {
     run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.general.hotkey triggers "$triggers" 2>/dev/null || true
     run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.engine.hangul switch-keys "$hangul_switch_keys" 2>/dev/null || true
     run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' 2>/dev/null || true
-    run_as_user_sh "$target_user" "ibus write-cache" 2>/dev/null || true
+    run_as_user_sh "$target_user" "${ibus_sh_prefix}ibus write-cache" 2>/dev/null || true
     run_as_user_sh "$target_user" "systemctl --user disable fcitx5 2>/dev/null || true" || true
     if proc_running "$target_uid" "ibus-daemon"; then
-      run_as_user_sh "$target_user" "ibus restart 2>/dev/null || true" || true
+      run_as_user_sh "$target_user" "${ibus_sh_prefix}ibus restart 2>/dev/null || true" || true
       sleep 1
-      run_as_user_sh "$target_user" "ibus engine hangul 2>/dev/null || true" || true
+      run_as_user_sh "$target_user" "${ibus_sh_prefix}ibus engine hangul 2>/dev/null || true" || true
     fi
   fi
 
@@ -2645,7 +2667,7 @@ EOF
     if [[ "$family" == "opensuse" || "$family" == "opensuse-transactional" ]]; then
       echo "INPUT_METHOD=ibus" >> "$ibus_env"
     fi
-    if [[ ! "${desktop,,}" == *"gnome"* || ! -d /run/systemd/system ]]; then
+    if [[ "$family" != "guix" ]] && [[ ! "${desktop,,}" == *"gnome"* || ! -d /run/systemd/system ]]; then
       if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
         if ! grep -q "GTK_IM_MODULE=ibus" /etc/environment 2>/dev/null; then
           if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
@@ -2736,6 +2758,27 @@ XMODIFIERS=@im=ibus
 EOF
         fi
       fi
+      ;;
+    guix)
+      local ibus_gprof="$target_home/.bash_profile"
+      [[ -f "$target_home/.profile" && ! -f "$ibus_gprof" ]] && ibus_gprof="$target_home/.profile"
+      if ! grep -q "GUIX_PROFILE=" "$ibus_gprof" 2>/dev/null; then
+        cat >> "$ibus_gprof" <<'EOF'
+
+# Guix user profile
+export GUIX_PROFILE="$HOME/.guix-profile"
+[ -f "$GUIX_PROFILE/etc/profile" ] && . "$GUIX_PROFILE/etc/profile"
+EOF
+      fi
+      if ! grep -q "IBUS_COMPONENT_PATH" "$ibus_gprof" 2>/dev/null; then
+        cat >> "$ibus_gprof" <<'EOF'
+case ":${IBUS_COMPONENT_PATH:-}:" in
+  *":$HOME/.guix-profile/share/ibus/component:"*) ;;
+  *) export IBUS_COMPONENT_PATH="$HOME/.guix-profile/share/ibus/component${IBUS_COMPONENT_PATH:+:$IBUS_COMPONENT_PATH}" ;;
+esac
+EOF
+      fi
+      append_profile_env "$ibus_gprof" "$target_uid" "$target_gid" "ibus"
       ;;
   esac
 
@@ -2923,6 +2966,16 @@ install_ibus_for_family() {
       ensure_gentoo_portage_tree
       emerge --noreplace app-i18n/ibus app-i18n/ibus-hangul
       ;;
+    guix)
+      local _guix_env_prefix=""
+      if [[ "${FORCE_C_MESSAGES:-false}" == "true" ]]; then
+        _guix_env_prefix="unset LC_ALL LANGUAGE; export LC_MESSAGES=C; "
+      fi
+      local _guix_find='GUIX_BIN=guix; [ -x "$HOME/.config/guix/current/bin/guix" ] && GUIX_BIN="$HOME/.config/guix/current/bin/guix"; '
+      log "$(msg "[1/3] ibus-hangul 및 한글 폰트 패키지 설치 (guix install)..." "[1/3] Installing ibus-hangul + Korean fonts (guix install)...")"
+      su -s /bin/sh - "$TARGET_USER" -c "${_guix_env_prefix}${_guix_find}\"\$GUIX_BIN\" install ibus ibus-hangul font-google-noto-sans-cjk"
+      su -s /bin/sh - "$TARGET_USER" -c "${_guix_env_prefix}command -v fc-cache >/dev/null 2>&1 && fc-cache -f >/dev/null 2>&1 || true" || true
+      ;;
     *)
       err "$(msg "이 패밀리는 ibus 자동 설치를 지원하지 않습니다: $family" "Automatic ibus installation is not supported for family: $family")"
       ;;
@@ -2975,7 +3028,7 @@ main() {
     IS_ANTIX="true"
   fi
 
-  if [[ "$FAMILY" == "rhel-family" || "$FAMILY" == "solus" || "$IS_ANTIX" == "true" ]]; then
+  if [[ "$FAMILY" == "rhel-family" || "$FAMILY" == "solus" || "$FAMILY" == "guix" || "$IS_ANTIX" == "true" ]]; then
     RECOMMENDED_IME="ibus"
   else
     RECOMMENDED_IME="fcitx5"
@@ -3139,23 +3192,34 @@ main() {
     configure_ibus_user_session "$FAMILY" "$TARGET_USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP" "$SESSION_TYPE"
     if [[ "$need_reboot" != "true" && "$IBUS_CUTEFISH_WL" != "true" && ! "${DESKTOP,,}" == *"gnome"* && -S "/run/user/$TARGET_UID/bus" ]] && \
        [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]] && \
-       command -v ibus-daemon >/dev/null 2>&1 && ! proc_running "$TARGET_UID" "ibus-daemon"; then
+       { command -v ibus-daemon >/dev/null 2>&1 || [[ -x "$TARGET_HOME/.guix-profile/bin/ibus-daemon" ]]; } && ! proc_running "$TARGET_UID" "ibus-daemon"; then
+      local -a _ibus_run_env=()
+      local _ibus_run_sh=""
+      if [[ "$FAMILY" == "guix" ]]; then
+        _ibus_run_env=(
+          "PATH=$TARGET_HOME/.guix-profile/bin:/run/current-system/profile/bin:$PATH"
+          "IBUS_COMPONENT_PATH=$TARGET_HOME/.guix-profile/share/ibus/component:/run/current-system/profile/share/ibus/component"
+        )
+        _ibus_run_sh="export PATH=\"\$HOME/.guix-profile/bin:/run/current-system/profile/bin:\$PATH\" IBUS_COMPONENT_PATH=\"\$HOME/.guix-profile/share/ibus/component:/run/current-system/profile/share/ibus/component\"; "
+      fi
       if command -v sudo >/dev/null 2>&1; then
-        sudo -u "$TARGET_USER" \
+        sudo -u "$TARGET_USER" env \
           XDG_RUNTIME_DIR="/run/user/$TARGET_UID" \
           DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
+          ${_ibus_run_env[@]+"${_ibus_run_env[@]}"} \
           ${DISPLAY:+DISPLAY="$DISPLAY"} \
           ${WAYLAND_DISPLAY:+WAYLAND_DISPLAY="$WAYLAND_DISPLAY"} \
           ibus-daemon -drxR >/dev/null 2>&1 || true
         sleep 1
-        sudo -u "$TARGET_USER" \
+        sudo -u "$TARGET_USER" env \
           XDG_RUNTIME_DIR="/run/user/$TARGET_UID" \
           DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
+          ${_ibus_run_env[@]+"${_ibus_run_env[@]}"} \
           ibus engine hangul >/dev/null 2>&1 || true
       else
-        run_as_user_sh "$TARGET_USER" "${DISPLAY:+export DISPLAY='$DISPLAY'; }${WAYLAND_DISPLAY:+export WAYLAND_DISPLAY='$WAYLAND_DISPLAY'; }ibus-daemon -drxR >/dev/null 2>&1 || true" || true
+        run_as_user_sh "$TARGET_USER" "${_ibus_run_sh}${DISPLAY:+export DISPLAY='$DISPLAY'; }${WAYLAND_DISPLAY:+export WAYLAND_DISPLAY='$WAYLAND_DISPLAY'; }ibus-daemon -drxR >/dev/null 2>&1 || true" || true
         sleep 1
-        run_as_user_sh "$TARGET_USER" "ibus engine hangul >/dev/null 2>&1 || true" || true
+        run_as_user_sh "$TARGET_USER" "${_ibus_run_sh}ibus engine hangul >/dev/null 2>&1 || true" || true
       fi
     fi
   else
