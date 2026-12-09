@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.2"
+SCRIPT_VERSION="1.9.3"
 LOG_FILE="/var/log/install-hangul-debian-lxqt.log"
 
 LOG_ENABLED=false

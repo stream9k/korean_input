@@ -5,7 +5,7 @@
 
 set -eu
 
-SCRIPT_VERSION="1.9.2"
+SCRIPT_VERSION="1.9.3"
 LOG_FILE="/var/log/install-ibus-alpine.log"
 
 LOG_ENABLED=false
