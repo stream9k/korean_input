@@ -20,7 +20,7 @@ sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh
 
 > *Legacy `curl -fsSL https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash` also remains supported.*
 
-> 🛡️ **Pre-flight Confirmation**: Before modifying anything, the installer inspects your OS, desktop session, and existing IMEs, prints all planned package and config changes with the recommended IME (`fcitx5-hangul`, or `ibus-hangul` on RHEL), and prompts `[y/N/ibus]` (or `[y/N]`).
+> 🛡️ **Pre-flight Confirmation**: Before modifying anything, the installer inspects your OS, desktop session, and existing IMEs, prints all planned package and config changes with the recommended IME (`fcitx5-hangul`, or `ibus-hangul` on RHEL/Solus), and prompts `[y/N/ibus]` (or `[y/N]`).
 > * Prefer IBus? Type **`ibus`** at the confirmation prompt or pass `--ibus` (`... | sh -s -- --ibus`).
 > * For unattended runs, append `-s -- --yes` (or `--yes` / `-y` locally).
 

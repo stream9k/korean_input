@@ -7061,13 +7061,13 @@ main "$@"
 
   // ─── Solus ───
   "solus": (params) => `#!/usr/bin/env bash
-# ${params.distroName} ${params.editionLabel} - 한글 입력기(fcitx5-hangul) 자동 설치
+# ${params.distroName} ${params.editionLabel} - 한글 입력기(ibus-hangul) 자동 설치
 # 실행: curl -sL https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/solus/${params.scriptId}.sh | sudo bash
 
 set -euo pipefail
 
 SCRIPT_VERSION="1.9.2"
-LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
+LOG_FILE="${getIbusLogFile(params.scriptId)}"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
 
@@ -7084,7 +7084,7 @@ detect_user() {
 main() {
   require_root
 
-  local USER TARGET_HOME TARGET_UID TARGET_GID OS_NAME DESKTOP SESSION_TYPE EXISTING_IME _ow_note _kde_will
+  local USER TARGET_HOME TARGET_UID TARGET_GID OS_NAME DESKTOP SESSION_TYPE EXISTING_IME
   USER=$(detect_user)
   TARGET_HOME=$(getent passwd "$USER" | cut -d: -f6)
   TARGET_UID=$(id -u "$USER")
@@ -7093,131 +7093,123 @@ main() {
   DESKTOP=$(detect_desktop "$USER")
   SESSION_TYPE=$(detect_session_type "$USER" "$TARGET_UID")
   EXISTING_IME=$(detect_existing_ime "$TARGET_UID" "$DESKTOP")
-  _ow_note=$(fcitx5_overwrite_note "$TARGET_HOME")
-  _kde_will=$(will_configure_kde "${params.editionKey.includes("kde") ? "true" : "false"}" "$TARGET_HOME" "$DESKTOP")
-  local _kde6_wayland
-  _kde6_wayland=$(is_kde6_wayland "$_kde_will" "$SESSION_TYPE")
 
-  local _pkg_summary="   - eopkg install -y: fcitx5, fcitx5-hangul, fcitx5-gtk, fcitx5-qt5, fcitx5-configtool"
-  local _cfg_summary="   - /etc/environment, $TARGET_HOME/.config/environment.d/fcitx5.conf\\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록"
-  _cfg_summary=$(append_kde_cfg_line "$_kde_will" "$TARGET_HOME" "$_cfg_summary" "$_kde6_wayland")
+  local _pkg_summary="   - eopkg update-repo && eopkg install -y: ibus, ibus-hangul, font-noto-cjk"
+  local _cfg_summary="   - ibus write-cache 및 GNOME/Budgie·ibus 입력 소스('hangul')/preload-engines 등록(gsettings)\\n   - 실행 중인 ibus-daemon 재시작\\n   - $TARGET_HOME/.config/environment.d/ibus.conf, /etc/environment\\n   - 비-GNOME 데스크톱 시 $TARGET_HOME/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;) 및 첫 로그인 1회 안내 등록"
   local _extra_warn
-  _extra_warn=$(append_fcitx5_overwrite_warn "$TARGET_HOME")
-  _extra_warn=$(append_conflict_ime_warn "fcitx5" "$EXISTING_IME" "$_extra_warn" "$DESKTOP")
+  _extra_warn=$(append_conflict_ime_warn "ibus" "$EXISTING_IME" "" "$DESKTOP")
 
-  confirm_before_changes \
-    "${params.distroName} ${params.editionLabel}" \
-    "$OS_NAME" "$USER" "$TARGET_UID" "$TARGET_HOME" \
-    "$DESKTOP" "$SESSION_TYPE" "$EXISTING_IME" \
+  confirm_before_changes \\
+    "${params.distroName} ${params.editionLabel} (ibus-hangul)" \\
+    "$OS_NAME" "$USER" "$TARGET_UID" "$TARGET_HOME" \\
+    "$DESKTOP" "$SESSION_TYPE" "$EXISTING_IME" \\
     "$_pkg_summary" "$_cfg_summary" "$_extra_warn"
 
   mkdir -p "$(dirname "$LOG_FILE")"
   LOG_ENABLED=true
-  log "=== ${params.distroName} ${params.editionLabel} 한글 입력기 설치 (v$SCRIPT_VERSION) ==="
+  log "=== ${params.distroName} ${params.editionLabel} 한글 입력기(ibus-hangul) 설치 (v$SCRIPT_VERSION) ==="
   info "감지된 OS: $OS_NAME"
   info "사용자: $USER (UID=$TARGET_UID, HOME=$TARGET_HOME)"
   info "데스크톱/세션: $DESKTOP / $SESSION_TYPE | 기존 입력기: $EXISTING_IME"
 
-  # 1. eopkg 패키지 설치
-  log "[1/4] fcitx5 패키지 설치 (eopkg)..."
-  eopkg install -y fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt5 fcitx5-configtool
+  # 1. eopkg 저장소 갱신 및 ibus-hangul + 한글 폰트 설치
+  log "[1/3] eopkg 저장소 갱신 및 ibus-hangul·한글 폰트 패키지 설치..."
+  eopkg update-repo
+  eopkg install -y ibus ibus-hangul
+  eopkg install -y font-noto-cjk 2>/dev/null || true
   ok "패키지 설치 완료"
-  disable_conflicting_imes "fcitx5" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
+  disable_conflicting_imes "ibus" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
 
-  # 2. 환경변수 설정
-  log "[2/4] 환경변수 설정..."
-  write_fcitx5_env "$_kde6_wayland" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "true" "true" "$TARGET_HOME/.xprofile" "false"
-  ok "환경변수 설정 완료"
-
-  # 3. Fcitx5 설정
-  log "[3/4] Fcitx5 프로필·핫키 구성..."
-  # 실행 중인 fcitx5가 종료 시 기존 프로필로 덮어쓰는 현상 방지
-  local _fcitx5_uid _fcitx5_svcs=()
-  _fcitx5_uid=$(id -u "$USER" 2>/dev/null || echo "")
-  if [[ -n "$_fcitx5_uid" && -S "/run/user/$_fcitx5_uid/bus" ]] && command -v systemctl >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then
-    local _svc
-    while IFS= read -r _svc; do
-      if [[ -n "$_svc" ]]; then
-        sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_fcitx5_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_fcitx5_uid/bus" \\
-          systemctl --user stop "$_svc" 2>/dev/null || true
-        _fcitx5_svcs+=("$_svc")
-      fi
-    done < <(sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_fcitx5_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_fcitx5_uid/bus" \\
-      systemctl --user list-units --type=service --state=running --no-legend '*fcitx5*' 2>/dev/null | awk '{print $1}' || true)
-  fi
-  if [[ -n "$_fcitx5_uid" ]] && command -v pkill >/dev/null 2>&1; then
-    pkill -u "$_fcitx5_uid" -x fcitx5 2>/dev/null || true
-  elif command -v killall >/dev/null 2>&1; then
-    killall -u "$USER" fcitx5 2>/dev/null || true
-  fi
-  if [[ -n "$_fcitx5_uid" ]] && command -v pgrep >/dev/null 2>&1; then
-    local _wi=0
-    while pgrep -u "$_fcitx5_uid" -x fcitx5 >/dev/null 2>&1 && [[ $_wi -lt 20 ]]; do
-      sleep 0.1 2>/dev/null || sleep 1
-      _wi=$((_wi + 1))
-    done
-    if pgrep -u "$_fcitx5_uid" -x fcitx5 >/dev/null 2>&1; then
-      pkill -9 -u "$_fcitx5_uid" -x fcitx5 2>/dev/null || true
-      sleep 0.2 2>/dev/null || sleep 1
+  # 2. 입력 소스 등록 및 ibus 엔진 캐시 갱신 (GNOME/Budgie + 비-GNOME 대응)
+  log "[2/3] 입력 소스 및 ibus 엔진 캐시 등록 (Hangul)..."
+  ibus write-cache --system 2>/dev/null || true
+  local sources="[('ibus', 'hangul')]"
+  local preload="['hangul']"
+  local triggers="['<Super>space']"
+  local hangul_switch_keys="Hangul,Control+space"
+  if [ -S "/run/user/$TARGET_UID/bus" ]; then
+    local bus="unix:path=/run/user/$TARGET_UID/bus"
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \\
+      gsettings set org.gnome.desktop.input-sources sources "$sources" 2>/dev/null || true
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \\
+      gsettings set org.freedesktop.ibus.general preload-engines "$preload" 2>/dev/null || true
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \\
+      gsettings set org.freedesktop.ibus.general engines-order "$preload" 2>/dev/null || true
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \\
+      gsettings set org.freedesktop.ibus.general.hotkey triggers "$triggers" 2>/dev/null || true
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \\
+      gsettings set org.freedesktop.ibus.engine.hangul switch-keys "$hangul_switch_keys" 2>/dev/null || true
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \\
+      gsettings set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin' 2>/dev/null || true
+    sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \\
+      ibus write-cache 2>/dev/null || true
+    if pgrep -u "$TARGET_UID" -x ibus-daemon >/dev/null 2>&1; then
+      sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \\
+        ibus restart 2>/dev/null || true
+      sleep 1
+      sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \\
+        ibus engine hangul 2>/dev/null || true
     fi
   else
-    sleep 1
+    run_as_user_sh "$USER" "gsettings set org.gnome.desktop.input-sources sources \\"$sources\\"" 2>/dev/null || true
+    run_as_user_sh "$USER" "gsettings set org.freedesktop.ibus.general preload-engines \\"$preload\\"" 2>/dev/null || true
+    run_as_user_sh "$USER" "gsettings set org.freedesktop.ibus.general engines-order \\"$preload\\"" 2>/dev/null || true
+    run_as_user_sh "$USER" "gsettings set org.freedesktop.ibus.general.hotkey triggers \\"$triggers\\"" 2>/dev/null || true
+    run_as_user_sh "$USER" "gsettings set org.freedesktop.ibus.engine.hangul switch-keys \\"$hangul_switch_keys\\"" 2>/dev/null || true
+    run_as_user_sh "$USER" "gsettings set org.freedesktop.ibus.engine.hangul initial-input-mode 'latin'" 2>/dev/null || true
+    run_as_user_sh "$USER" "ibus write-cache" 2>/dev/null || true
   fi
-  local FCITX5_DIR="$TARGET_HOME/.config/fcitx5"
-  mkdir -p "$FCITX5_DIR"
-  cat > "$FCITX5_DIR/profile" <<'EOF'
-[Groups/0]
-Name=Default
-Default Layout=us
-DefaultIM=keyboard-us
-[Groups/0/Items/0]
-Name=keyboard-us
-Layout=
-[Groups/0/Items/1]
-Name=hangul
-Layout=
-[GroupOrder]
-0=Default
+  ok "입력 소스 및 엔진 캐시 설정 완료"
+
+  # 3. 환경변수 및 자동시작 설정
+  log "[3/3] 환경변수 및 자동시작 설정..."
+  local ENV_FILE="$TARGET_HOME/.config/environment.d/ibus.conf"
+  mkdir -p "$(dirname "$ENV_FILE")"
+  cat > "$ENV_FILE" <<'EOF'
+GTK_IM_MODULE=ibus
+QT_IM_MODULE=ibus
+XMODIFIERS=@im=ibus
 EOF
-  cat > "$FCITX5_DIR/config" <<'EOF'
-[Hotkey]
-EnumerateWithTriggerKeys=True
-SkipFirst=False
-[Hotkey/TriggerKeys]
-0=Hangul
-1=Control+space
+  chown -R "$TARGET_UID:$TARGET_GID" "$(dirname "$ENV_FILE")"
+
+  if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
+    if ! grep -q "GTK_IM_MODULE=ibus" /etc/environment 2>/dev/null; then
+      if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\\n')" ]]; then
+        printf '\\n' >> /etc/environment
+      fi
+      cat >> /etc/environment <<'EOF'
+
+# ibus environment variables
+GTK_IM_MODULE=ibus
+QT_IM_MODULE=ibus
+XMODIFIERS=@im=ibus
 EOF
-  chown -R "$TARGET_UID:$TARGET_GID" "$FCITX5_DIR"
-  if [[ \${#_fcitx5_svcs[@]} -gt 0 && -n "$_fcitx5_uid" && -S "/run/user/$_fcitx5_uid/bus" ]]; then
-    local _svc
-    for _svc in "\${_fcitx5_svcs[@]}"; do
-      sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_fcitx5_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_fcitx5_uid/bus" \\
-        systemctl --user start "$_svc" 2>/dev/null || true
-    done
+    fi
   fi
 
-  # 4. 자동시작
-  log "[4/4] 자동시작 등록..."
-  local ADIR="$TARGET_HOME/.config/autostart"
-  mkdir -p "$ADIR"
-  cat > "$ADIR/fcitx5.desktop" <<'EOF'
+  if [[ ! "\${DESKTOP,,}" == *"gnome"* ]]; then
+    local ADIR="$TARGET_HOME/.config/autostart"
+    mkdir -p "$ADIR"
+    cat > "$ADIR/ibus-daemon.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=Fcitx 5
-Exec=fcitx5 -d
+Name=IBus Daemon
+Exec=ibus-daemon -drxR
+NotShowIn=GNOME;
 X-GNOME-Autostart-enabled=true
 Hidden=false
 NoDisplay=false
 EOF
-  chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
-  ok "자동시작 등록 완료"
-${KDE_VIRTUAL_KEYBOARD_SNIPPET(params.editionKey.includes("kde"))}
-${POST_LOGIN_GUIDE_SNIPPET(params.distroName, params.editionKey.includes("kde"))}
+    chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
+    ok "비-GNOME 데스크톱용 ibus-daemon 자동시작 등록 (NotShowIn=GNOME;)"
+  fi
+  ok "환경변수 설정 완료"
+${IBUS_POST_LOGIN_GUIDE_SNIPPET(params.distroName, params.scriptId)}
   echo
   echo "============================================================"
-  echo " 🎉 Solus 설치 완료! 재로그인 필요"
-  echo " 전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space"
-  echo " 설정: fcitx5-configtool"
+  echo " 🎉 Solus 한글 입력기(ibus-hangul) 설치 완료! 재로그인 필요"
+  echo " 전환: Ctrl+Space 또는 한/영 키"
+  echo " 세부 설정: ibus-setup"
   echo " 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
   echo "============================================================"
 }

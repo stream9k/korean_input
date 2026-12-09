@@ -701,6 +701,8 @@ print_preflight_summary_and_confirm() {
           else
             ime_display=$(msg "ibus-hangul (RHEL 계열 권장)" "ibus-hangul (recommended for RHEL)")
           fi
+        elif [[ "$family" == "solus" ]]; then
+          ime_display=$(msg "ibus-hangul (Solus 권장 — 공식 저장소 표준)" "ibus-hangul (recommended for Solus — official repo standard)")
         else
           ime_display=$(msg "ibus-hangul (antiX 권장 / fcitx5·kime 변경 가능)" "ibus-hangul (recommended for antiX / switchable to fcitx5/kime)")
         fi
@@ -880,7 +882,7 @@ print_preflight_summary_and_confirm() {
             "   - ibus write-cache, configure GNOME/ibus input sources (gsettings)\n   - /etc/environment, $target_home/.config/environment.d/ibus.conf, $target_home/.profile, $target_home/.xprofile\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;) & Sway/WM config\n   - One-shot first-login guide")
           ;;
         solus)
-          pkg_summary="   - eopkg install -y: ibus, ibus-hangul"
+          pkg_summary="   - eopkg update-repo && eopkg install -y: ibus, ibus-hangul, font-noto-cjk"
           cfg_summary=$(msg \
             "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings)\n   - $target_home/.config/environment.d/ibus.conf, /etc/environment\n   - 비-GNOME 데스크톱 시 $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - 첫 로그인 1회 안내 등록" \
             "   - ibus write-cache, configure GNOME/ibus input sources (gsettings)\n   - $target_home/.config/environment.d/ibus.conf, /etc/environment\n   - Non-GNOME desktop: $target_home/.config/autostart/ibus-daemon.desktop (NotShowIn=GNOME;)\n   - One-shot first-login guide")
@@ -2683,14 +2685,19 @@ EOF
       append_profile_env "$target_home/.xprofile" "$target_uid" "$target_gid" "ibus"
       ;;
     solus)
-      if ! grep -q "GTK_IM_MODULE=ibus" /etc/environment 2>/dev/null; then
-        cat >> /etc/environment <<'EOF'
+      if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
+        if ! grep -q "GTK_IM_MODULE=ibus" /etc/environment 2>/dev/null; then
+          if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
+            printf '\n' >> /etc/environment
+          fi
+          cat >> /etc/environment <<'EOF'
 
 # ibus environment variables
 GTK_IM_MODULE=ibus
 QT_IM_MODULE=ibus
 XMODIFIERS=@im=ibus
 EOF
+        fi
       fi
       ;;
   esac
@@ -2852,8 +2859,10 @@ install_ibus_for_family() {
       alpine_install_apk_pkgs "ibus"
       ;;
     solus)
-      log "$(msg "[1/3] ibus-hangul 패키지 설치 (eopkg)..." "[1/3] Installing ibus-hangul (eopkg)...")"
+      log "$(msg "[1/3] eopkg 저장소 갱신 및 ibus-hangul·한글 폰트 설치..." "[1/3] Updating eopkg repo and installing ibus-hangul + Korean fonts...")"
+      eopkg update-repo
       eopkg install -y ibus ibus-hangul
+      eopkg install -y font-noto-cjk 2>/dev/null || true
       ;;
     gentoo)
       log "$(msg "[1/3] ibus-hangul 패키지 설치 (emerge)..." "[1/3] Installing ibus-hangul (emerge)...")"
@@ -2911,7 +2920,7 @@ main() {
     IS_ANTIX="true"
   fi
 
-  if [[ "$FAMILY" == "rhel-family" || "$IS_ANTIX" == "true" ]]; then
+  if [[ "$FAMILY" == "rhel-family" || "$FAMILY" == "solus" || "$IS_ANTIX" == "true" ]]; then
     RECOMMENDED_IME="ibus"
   else
     RECOMMENDED_IME="fcitx5"
@@ -2919,6 +2928,9 @@ main() {
 
   if [[ "$FAMILY" == "rhel-family" && "$CLI_IME" == "fcitx5" ]]; then
     err "$(msg "RHEL 계열 공식 저장소는 fcitx5를 기본 제공하지 않아 ibus-hangul 또는 kime을 사용하세요." "RHEL family official repositories do not ship fcitx5; use ibus-hangul or kime.")"
+  fi
+  if [[ "$FAMILY" == "solus" && "$CLI_IME" == "fcitx5" ]]; then
+    err "$(msg "Solus 공식 저장소는 fcitx5-hangul 패키지를 제공하지 않아 ibus-hangul을 사용하세요." "Solus official repositories do not ship fcitx5-hangul; use ibus-hangul.")"
   fi
   if [[ "$CLI_IME" == "ibus" ]] && ! family_supports_ibus "$FAMILY"; then
     err "$(msg "감지된 패밀리($FAMILY)는 ibus 자동 설치를 지원하지 않습니다. 기본 fcitx5를 사용하세요." "Automatic ibus installation is not supported for detected family ($FAMILY). Use the default fcitx5.")"
@@ -2928,7 +2940,7 @@ main() {
   fi
 
   SELECTED_IME="${CLI_IME:-$RECOMMENDED_IME}"
-  if [[ "$FAMILY" != "rhel-family" ]]; then
+  if [[ "$FAMILY" != "rhel-family" && "$FAMILY" != "solus" ]]; then
     CAN_USE_FCITX5="true"
   else
     CAN_USE_FCITX5="false"
@@ -3382,15 +3394,7 @@ EOF
       ;;
 
     solus)
-      log "$(msg "[1/4] fcitx5 패키지 설치 (eopkg)..." "[1/4] Installing fcitx5 (eopkg)...")"
-      eopkg install -y fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt5 fcitx5-configtool
-      disable_conflicting_imes "fcitx5" "$TARGET_USER" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$DESKTOP"
-      log "$(msg "[2/4] 환경변수 설정..." "[2/4] Configuring environment variables...")"
-      write_env_etc_and_envd "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$KDE6_WAYLAND" "$TARGET_HOME/.xprofile"
-      log "$(msg "[3/4] Fcitx5 프로필·핫키 구성..." "[3/4] Configuring Fcitx5 profile and hotkeys...")"
-      write_fcitx5_user_config "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
-      log "$(msg "[4/4] 자동시작 등록..." "[4/4] Registering autostart...")"
-      write_autostart_fcitx5 "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID"
+      err "$(msg "Solus 공식 저장소는 fcitx5-hangul 패키지를 제공하지 않아 ibus-hangul을 사용하세요." "Solus official repositories do not ship fcitx5-hangul; use ibus-hangul.")"
       ;;
 
     gentoo)

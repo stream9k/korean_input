@@ -19,7 +19,7 @@ sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh
 
 > *기존 방식(`curl -fsSL https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash`)도 그대로 지원됩니다.*
 
-> 🛡️ **실행 전 변경 내역 확인**: 스크립트는 시스템을 먼저 조사해 감지된 환경(OS·데스크톱·기존 입력기)과 권장 입력기(`fcitx5-hangul`, RHEL 계열은 `ibus-hangul`), 설치/수정할 패키지·설정 파일을 출력한 뒤 `[y/N/ibus]`(또는 `[y/N]`) 확인을 받습니다.
+> 🛡️ **실행 전 변경 내역 확인**: 스크립트는 시스템을 먼저 조사해 감지된 환경(OS·데스크톱·기존 입력기)과 권장 입력기(`fcitx5-hangul`, RHEL 계열·Solus는 `ibus-hangul`), 설치/수정할 패키지·설정 파일을 출력한 뒤 `[y/N/ibus]`(또는 `[y/N]`) 확인을 받습니다.
 > * IBus를 원하시면 확인 프롬프트에서 **`ibus`** 를 입력하거나 `--ibus` 옵션(`... | sh -s -- --ibus`)으로 바로 전환할 수 있습니다.
 > * 무인 실행 시에는 `-s -- --yes`(로컬 실행 시 `--yes` 또는 `-y`) 옵션을 추가하세요.
 
@@ -192,7 +192,7 @@ sudo bash install.sh
 ## 🏗️ 아키텍처 및 패밀리별 구현 참고
 
 * **`index.html` & `js/{data,templates,app}.js`**: 빌드 도구 없는 정적 HTML + 모듈형 JS 웹 생성기 (한국어/영어 다국어 지원, `DISTRO_DATA` 및 `SCRIPT_TEMPLATES` 내장)
-* **`install.sh`**: 18개 배포판 패밀리를 자동 감지하고 권장 입력기(`fcitx5-hangul` / RHEL: `ibus-hangul`) 및 선택적 `ibus` 전환을 지원하는 만능 올인원 스크립트
+* **`install.sh`**: 18개 배포판 패밀리를 자동 감지하고 권장 입력기(`fcitx5-hangul` / RHEL·Solus: `ibus-hangul`) 및 선택적 `ibus` 전환을 지원하는 만능 올인원 스크립트
 * **`generate_scripts.js` & `scripts/`**: `js/data.js`·`js/templates.js`를 기반으로 `scripts/<family>/` 아래 199개 배포판별 `.sh` / `.nix` 파일을 일괄 생성
 
 <details>
@@ -212,7 +212,7 @@ sudo bash install.sh
 | **rhel-family** | AlmaLinux, Rocky, RHEL, CentOS Stream, Oreon | `dnf` | `ibus-hangul` + `gsettings` | `~/.config/environment.d/ibus.conf` + `~/.bash_profile` | 공식 저장소 표준(`ibus-hangul`) 기준 구성 |
 | **void** | Void Linux (glibc/musl), AgarimOS, LazyLinux, Neko-Void, d77void | `xbps-install` | 수동 (환경변수 + autostart) | `/etc/environment` + `~/.xprofile` | `runit` 기반, Non-systemd 환경 |
 | **alpine** | Alpine Linux, Chimera Linux, Nura | `apk` | 수동 (환경변수 + autostart) | `/etc/environment` + `~/.profile` | `sh` 호환 POSIX 셸 스크립트 |
-| **solus** | Solus (Budgie/GNOME/KDE/Xfce) | `eopkg` | 수동 (환경변수 + autostart) | `/etc/environment` + `~/.config/environment.d/` | Solus 전용 패키지명 적용 |
+| **solus** | Solus (Budgie/GNOME/KDE/Xfce) | `eopkg` | `ibus-hangul` + `gsettings` | `/etc/environment` + `~/.config/environment.d/ibus.conf` | 공식 저장소에 `fcitx5-hangul` 미제공 → `eopkg update-repo` 후 `ibus-hangul`·`font-noto-cjk` 설치 |
 | **gentoo** | Gentoo (OpenRC/systemd), Calculate Linux, CalamaroOS | `emerge` | 수동 (환경변수 + autostart) | `/etc/environment` + `~/.xprofile` | `app-i18n/fcitx:5` 슬롯 지정 설치 |
 | **mandriva-family** | Mageia, OpenMandriva, PCLinuxOS, MagOS | `dnf`/`urpmi`/`apt-get` | 수동 (환경변수 + autostart) | `/etc/environment` + `~/.xprofile` | 패키지 관리자 자동 분기 |
 | **vanilla** | Vanilla OS 2 Orchid | `abroot` | 환경변수 + autostart | `~/.config/environment.d/fcitx5.conf` | ABRoot 불변 Debian, 설치 후 **재부팅 필수** |

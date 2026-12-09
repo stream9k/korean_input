@@ -595,7 +595,7 @@ function resolveImType(distroKey, editionKey) {
   if (distroKey === "mx" && editionKey === "antix") return "ibus";
   if (distroKey === "kime") return "kime";
   const tf = typeof getTemplateFamily === "function" ? getTemplateFamily(distroKey) : "";
-  if (tf === "rhel-family" || tf === "ibus" || distroKey === "ibus") return "ibus";
+  if (tf === "rhel-family" || tf === "solus" || tf === "ibus" || distroKey === "ibus") return "ibus";
   return "fcitx5";
 }
 
