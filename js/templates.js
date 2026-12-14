@@ -9024,14 +9024,43 @@ EOF
     (cons (specification->package "font-google-noto-sans-cjk")
           (operating-system-packages base-os))))
 EOF
-          local _sys_guix_bin="guix"
-          if [[ -x "/root/.config/guix/current/bin/guix" ]]; then
+          local _sys_guix_bin="guix" _is_pulled_guix="false"
+          if [[ -n "\${TARGET_HOME:-}" && -x "$TARGET_HOME/.config/guix/current/bin/guix" ]]; then
+            _sys_guix_bin="$TARGET_HOME/.config/guix/current/bin/guix"
+            _is_pulled_guix="true"
+          elif [[ -x "/root/.config/guix/current/bin/guix" ]]; then
             _sys_guix_bin="/root/.config/guix/current/bin/guix"
+            _is_pulled_guix="true"
           elif [[ -x "/run/current-system/profile/bin/guix" ]]; then
             _sys_guix_bin="/run/current-system/profile/bin/guix"
           fi
-          log "guix system reconfigure /etc/korean-fonts-config.scm 실행 중 (수 분 소요될 수 있음)..."
-          if env \${_guix_env_prefix:+LC_MESSAGES=C} "$_sys_guix_bin" system reconfigure /etc/korean-fonts-config.scm; then
+          local -a _reconf_env=()
+          [[ -n "$_guix_env_prefix" ]] && _reconf_env=("LC_MESSAGES=C")
+          local _sys_commit=""
+          _sys_commit=$(LC_ALL=C "$_sys_guix_bin" system describe 2>/dev/null | awk '
+            /^[[:space:]]*guix:[[:space:]]*$/ { in_guix=1; next }
+            in_guix && /^[[:space:]]*commit:[[:space:]]*/ { print $2; exit }
+            in_guix && /^[[:space:]]*[^[:space:]]+:[[:space:]]*$/ { in_guix=0 }
+          ' || true)
+          [[ "$_sys_commit" =~ ^[0-9a-f]{40}$ ]] || _sys_commit=""
+          local _reconf_ok="false"
+          if [[ "$_is_pulled_guix" != "true" && -n "$_sys_commit" ]]; then
+            log "현재 시스템 커밋(\${_sys_commit:0:7})에 맞춰 guix time-machine으로 /etc/korean-fonts-config.scm 재구성 중 (수 분 소요될 수 있음)..."
+            if env \${_reconf_env[@]+"\${_reconf_env[@]}"} "$_sys_guix_bin" time-machine --commit="$_sys_commit" -- system reconfigure /etc/korean-fonts-config.scm; then
+              _reconf_ok="true"
+            fi
+          else
+            log "guix system reconfigure /etc/korean-fonts-config.scm 실행 중 (수 분 소요될 수 있음)..."
+            if env \${_reconf_env[@]+"\${_reconf_env[@]}"} "$_sys_guix_bin" system reconfigure /etc/korean-fonts-config.scm; then
+              _reconf_ok="true"
+            elif [[ -n "$_sys_commit" ]]; then
+              warn "기본 reconfigure가 실패하여 현재 시스템 커밋(\${_sys_commit:0:7})으로 guix time-machine 재시도 중..."
+              if env \${_reconf_env[@]+"\${_reconf_env[@]}"} "$_sys_guix_bin" time-machine --commit="$_sys_commit" -- system reconfigure /etc/korean-fonts-config.scm; then
+                _reconf_ok="true"
+              fi
+            fi
+          fi
+          if [[ "$_reconf_ok" == "true" ]]; then
             ok "로그인 화면(GDM) 한글 폰트 시스템 적용 완료! (/etc/config.scm 원본 보존)"
           else
             warn "guix system reconfigure /etc/korean-fonts-config.scm 실행에 실패했습니다. 원본 /etc/config.scm 은 변경되지 않았습니다."

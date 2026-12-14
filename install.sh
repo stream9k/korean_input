@@ -1996,6 +1996,7 @@ EOF
 }
 
 apply_guix_gdm_korean_fonts() {
+  local _target_home="${1:-${TARGET_HOME:-}}"
   if [[ ! -f /etc/config.scm ]]; then
     warn "$(msg "/etc/config.scm 파일을 찾을 수 없어 로그인 화면(GDM) 한글 폰트 자동 적용을 건너뜁니다." "/etc/config.scm not found; skipping automatic GDM Korean font setup.")"
     return 0
@@ -2023,28 +2024,57 @@ apply_guix_gdm_korean_fonts() {
           (operating-system-packages base-os))))
 EOF
 
-  local _guix_bin="guix"
-  if [[ -x "/root/.config/guix/current/bin/guix" ]]; then
+  local _guix_bin="guix" _is_pulled_guix="false"
+  if [[ -n "$_target_home" && -x "$_target_home/.config/guix/current/bin/guix" ]]; then
+    _guix_bin="$_target_home/.config/guix/current/bin/guix"
+    _is_pulled_guix="true"
+  elif [[ -x "/root/.config/guix/current/bin/guix" ]]; then
     _guix_bin="/root/.config/guix/current/bin/guix"
+    _is_pulled_guix="true"
   elif [[ -x "/run/current-system/profile/bin/guix" ]]; then
     _guix_bin="/run/current-system/profile/bin/guix"
   fi
-  local _reconf_prefix=""
-  if [[ "${FORCE_C_MESSAGES:-false}" == "true" ]]; then
-    _reconf_prefix="unset LC_ALL LANGUAGE; export LC_MESSAGES=C; "
+  local -a _reconf_env=()
+  [[ "${FORCE_C_MESSAGES:-false}" == "true" ]] && _reconf_env=("LC_MESSAGES=C")
+
+  local _sys_commit=""
+  _sys_commit=$(LC_ALL=C "$_guix_bin" system describe 2>/dev/null | awk '
+    /^[[:space:]]*guix:[[:space:]]*$/ { in_guix=1; next }
+    in_guix && /^[[:space:]]*commit:[[:space:]]*/ { print $2; exit }
+    in_guix && /^[[:space:]]*[^[:space:]]+:[[:space:]]*$/ { in_guix=0 }
+  ' || true)
+  [[ "$_sys_commit" =~ ^[0-9a-f]{40}$ ]] || _sys_commit=""
+
+  local _reconf_ok="false"
+  if [[ "$_is_pulled_guix" != "true" && -n "$_sys_commit" ]]; then
+    log "$(msg "현재 시스템 커밋(${_sys_commit:0:7})에 맞춰 guix time-machine으로 $wrapper 재구성 중 (수 분 소요될 수 있음)..." "Reconfiguring $wrapper pinned to current system commit (${_sys_commit:0:7}) via guix time-machine (may take a few minutes)...")"
+    if env ${_reconf_env[@]+"${_reconf_env[@]}"} "$_guix_bin" time-machine --commit="$_sys_commit" -- system reconfigure "$wrapper"; then
+      _reconf_ok="true"
+    fi
+  else
+    log "$(msg "guix system reconfigure $wrapper 실행 중 (수 분 소요될 수 있음)..." "Running guix system reconfigure $wrapper (may take a few minutes)...")"
+    if env ${_reconf_env[@]+"${_reconf_env[@]}"} "$_guix_bin" system reconfigure "$wrapper"; then
+      _reconf_ok="true"
+    elif [[ -n "$_sys_commit" ]]; then
+      warn "$(msg "채널 커밋 불일치 등으로 기본 reconfigure가 실패하여 현재 시스템 커밋(${_sys_commit:0:7})으로 guix time-machine 재시도 중..." "Default reconfigure failed; retrying pinned to current system commit (${_sys_commit:0:7}) via guix time-machine...")"
+      if env ${_reconf_env[@]+"${_reconf_env[@]}"} "$_guix_bin" time-machine --commit="$_sys_commit" -- system reconfigure "$wrapper"; then
+        _reconf_ok="true"
+      fi
+    fi
   fi
 
-  log "$(msg "guix system reconfigure $wrapper 실행 중 (수 분 소요될 수 있음)..." "Running guix system reconfigure $wrapper (may take a few minutes)...")"
-  if env ${_reconf_prefix:+LC_MESSAGES=C} "$_guix_bin" system reconfigure "$wrapper"; then
+  if [[ "$_reconf_ok" == "true" ]]; then
     ok "$(msg "로그인 화면(GDM) 한글 폰트 시스템 적용 완료! 재부팅 후 GDM 로그인 화면에도 한글이 정상 표시됩니다." "GDM login screen Korean fonts applied! Korean text on GDM will render properly after reboot.")"
     info "$(msg "참고: 원본 /etc/config.scm 은 그대로 보존되었으며, 추후 시스템 설정을 변경할 때는 $wrapper 도 함께 참고하세요." "Note: /etc/config.scm was left untouched. Keep $wrapper in mind for future system reconfigurations.")"
   else
     warn "$(msg "guix system reconfigure $wrapper 실행에 실패했습니다. 원본 /etc/config.scm 은 변경되지 않았습니다." "guix system reconfigure $wrapper failed. Original /etc/config.scm was left untouched.")"
+    info "$(msg "커스텀 채널을 사용 중이라면 'sudo guix pull && sudo guix system reconfigure $wrapper'를 실행해 보세요." "If you use custom channels, try running 'sudo guix pull && sudo guix system reconfigure $wrapper'.")"
   fi
   return 0
 }
 
 prompt_guix_gdm_korean_fonts() {
+  local _target_home="${1:-${TARGET_HOME:-}}"
   [[ -f /etc/config.scm ]] || return 0
   if [[ -d /run/current-system/profile/share/fonts ]] && \
      find /run/current-system/profile/share/fonts -iname '*noto*cjk*' 2>/dev/null | grep -q .; then
@@ -2099,7 +2129,7 @@ prompt_guix_gdm_korean_fonts() {
   case "$_gdm_reply" in
     y|Y|yes|YES)
       echo
-      apply_guix_gdm_korean_fonts
+      apply_guix_gdm_korean_fonts "$_target_home"
       ;;
     *)
       info "$(msg "로그인 화면(GDM) 폰트 적용을 건너뛰었습니다. 필요 시 나중에 'install.sh --gdm-fonts'로 적용할 수 있습니다." "Skipped GDM font setup. You can run 'install.sh --gdm-fonts' later if needed.")"
@@ -2479,7 +2509,7 @@ EOF
   fi
 
   register_first_login_guide "$target_home" "$target_uid" "$target_gid" "$GUIDE_IS_KO" "$selected_ime" "$desktop"
-  prompt_guix_gdm_korean_fonts
+  prompt_guix_gdm_korean_fonts "$target_home"
 
   echo
   echo "============================================================"
@@ -3933,7 +3963,7 @@ main() {
   if [[ "$FAMILY" == "guix" && "$GUIX_GDM_FONTS_ONLY" == "true" ]]; then
     mkdir -p "$(dirname "$LOG_FILE")"
     LOG_ENABLED=true
-    apply_guix_gdm_korean_fonts
+    apply_guix_gdm_korean_fonts "${TARGET_HOME:-}"
     exit 0
   fi
 
@@ -4027,7 +4057,7 @@ main() {
         echo
         mkdir -p "$(dirname "$LOG_FILE")"
         LOG_ENABLED=true
-        apply_guix_gdm_korean_fonts
+        apply_guix_gdm_korean_fonts "${TARGET_HOME:-}"
         exit 0
         ;;
       4)
@@ -4492,7 +4522,7 @@ EOF
 
   # 재부팅/재로그인 후 1회성 안내 팝업 자동시작 등록
   register_first_login_guide "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$GUIDE_IS_KO" "$SELECTED_IME" "$DESKTOP"
-  [[ "$FAMILY" == "guix" ]] && prompt_guix_gdm_korean_fonts
+  [[ "$FAMILY" == "guix" ]] && prompt_guix_gdm_korean_fonts "${TARGET_HOME:-}"
 
   echo
   echo "============================================================"
