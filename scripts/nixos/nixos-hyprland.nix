@@ -36,21 +36,23 @@
   #   type = "kime";
   # };
 
-  # 2. 사용자별 Fcitx5 설정 (홈 매니저 사용 시)
-  # home-manager 옵션 예시:
-  # programs.fcitx5 = {
+  # 2. 사용자별 Fcitx5 설정 (Home Manager 사용 시 — home.nix)
+  # i18n.inputMethod = {
   #   enable = true;
-  #   addons = with pkgs; [ fcitx5-hangul ];
-  #   settings = {
-  #     inputMethod = {
-  #       "Groups/0" = {
-  #         Name = "Default";
-  #         "Default Layout" = "us";
-  #         DefaultIM = "hangul";
+  #   type = "fcitx5";
+  #   fcitx5 = {
+  #     addons = with pkgs; [ fcitx5-hangul ];
+  #     settings = {
+  #       inputMethod = {
+  #         "Groups/0" = {
+  #           Name = "Default";
+  #           "Default Layout" = "us";
+  #           DefaultIM = "hangul";
+  #         };
+  #         "Groups/0/Items/0".Name = "keyboard-us";
+  #         "Groups/0/Items/1".Name = "hangul";
+  #         GroupOrder."0" = "Default";
   #       };
-  #       "Groups/0/Items/0".Name = "keyboard-us";
-  #       "Groups/0/Items/1".Name = "hangul";
-  #       GroupOrder."0" = "Default";
   #     };
   #   };
   # };
@@ -64,4 +66,4 @@
 # 1. 위 내용을 /etc/nixos/configuration.nix 의 마지막 '}' 안쪽(위쪽)에 병합
 # 2. sudo nixos-rebuild switch
 # 3. 재부팅 또는 재로그인
-# 4. (fcitx5) KDE 시스템 설정 → 키보드 → 가상 키보드 → Fcitx 5 선택 후 fcitx5-configtool 로 Hangul 추가
+# 4. (fcitx5) 재로그인 후 fcitx5-configtool 로 Hangul 추가 (Wayland WM은 필요 시 컴포지터 설정에서 fcitx5 -d 자동실행 확인)

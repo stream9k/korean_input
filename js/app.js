@@ -109,6 +109,9 @@ const I18N = {
     nixOnelinerLabel: "NixOS 적용 방법 (/etc/nixos/configuration.nix 병합):",
     nixOnelinerBody: (rawUrl, file) => `# 1. 설정 파일 다운로드 또는 위 내용을 복사해 /etc/nixos/configuration.nix 에 병합\ncurl -sL ${rawUrl} -o ${file}\n\n# 2. 시스템 재빌드 및 적용\nsudo nixos-rebuild switch`,
     nixHint: "💡 <code>.nix</code> 파일은 실행 스크립트가 아니며 <code>/etc/nixos/configuration.nix</code> 에 병합해 적용합니다.",
+    scmOnelinerLabel: "Guix 선언적 적용 방법 (home.scm / /etc/config.scm 병합):",
+    scmOnelinerBody: (rawUrl, file) => `# 1. 설정 파일 다운로드 또는 위 내용을 복사해 ~/home.scm (또는 /etc/config.scm)에 병합\ncurl -sL ${rawUrl} -o ${file}\n\n# 2. Guix Home 또는 System 재구성\nguix home reconfigure ~/home.scm   # 또는: sudo guix system reconfigure /etc/config.scm`,
+    scmHint: "💡 <code>.scm</code> 파일은 실행 스크립트가 아니며 <code>home.scm</code> 또는 <code>/etc/config.scm</code>에 병합해 적용합니다. (미작동·즉시 테스트 시 <strong>명령형 즉시 설치</strong> 에디션 또는 <code>install.sh --imperative</code> 대안 사용)",
     shOnelinerLabel: "원라인 설치 명령어 (git·chmod 불필요):",
     shHint: (shellCmd, file) => `💡 파일로 다운로드했다면 <code>chmod +x</code> 없이 <code>sudo ${shellCmd} ~/Downloads/${file}</code> 로 바로 실행하세요.`,
     alpineHint: (rawUrl, file, allowIbusSwitch) => `💡 이미 <code>su root</code>로 root 셸(<code>#</code>)에 들어온 상태라면 <code>doas</code> 없이 <code>wget -qO- ${rawUrl} | sh</code> 로 바로 실행하세요.<br>💡 파일로 다운로드했다면 <code>doas sh ~/Downloads/${file}</code> (root 셸에서는 <code>sh ~/Downloads/${file}</code>)로 실행하세요.${allowIbusSwitch ? `<br>💡 IBus를 원하시면 확인 프롬프트에서 <code>ibus</code>를 입력하거나 <code>... | doas sh -s -- --ibus</code> 옵션을 전달하세요.` : ""}`,
@@ -130,7 +133,7 @@ const I18N = {
   },
   en: {
     pageTitle: "Linux Korean Input Method Auto-Installer Generator",
-    metaDescription: "Generate one-line Linux Korean input method (fcitx5-hangul, ibus-hangul, kime) and Noto CJK font installation scripts for 199 distros and desktop editions.",
+    metaDescription: "Generate one-line Linux Korean input method (fcitx5-hangul, ibus-hangul, kime) and Noto CJK font installation scripts for 200 distros and desktop editions.",
     heroTitle: "Linux Korean Input Method Installer",
     shortUrlTitle: "Short URL",
     heroTitleTooltip: "Reset to home",
@@ -215,6 +218,9 @@ const I18N = {
     nixOnelinerLabel: "NixOS Setup (Merge into /etc/nixos/configuration.nix):",
     nixOnelinerBody: (rawUrl, file) => `# 1. Download snippet or copy above into /etc/nixos/configuration.nix\ncurl -sL ${rawUrl} -o ${file}\n\n# 2. Rebuild and switch\nsudo nixos-rebuild switch`,
     nixHint: "💡 <code>.nix</code> is declarative configuration, not a shell script. Merge it into <code>/etc/nixos/configuration.nix</code>.",
+    scmOnelinerLabel: "Guix Declarative Setup (Merge into home.scm / /etc/config.scm):",
+    scmOnelinerBody: (rawUrl, file) => `# 1. Download snippet or copy above into ~/home.scm (or /etc/config.scm)\ncurl -sL ${rawUrl} -o ${file}\n\n# 2. Reconfigure Guix Home or System\nguix home reconfigure ~/home.scm   # or: sudo guix system reconfigure /etc/config.scm`,
+    scmHint: "💡 <code>.scm</code> is declarative configuration, not a shell script. Merge it into <code>home.scm</code> or <code>/etc/config.scm</code>. (If needed as an instant fallback, use the <strong>Imperative Instant Install</strong> edition or <code>install.sh --imperative</code>.)",
     shOnelinerLabel: "One-Line Install Command (No git / chmod needed):",
     shHint: (shellCmd, file) => `💡 If downloaded locally, run <code>sudo ${shellCmd} ~/Downloads/${file}</code> without <code>chmod +x</code>.`,
     alpineHint: (rawUrl, file, allowIbusSwitch) => `💡 If you are already in a <code>su root</code> shell (<code>#</code>), run without <code>doas</code>: <code>wget -qO- ${rawUrl} | sh</code>.<br>💡 If downloaded locally, run <code>doas sh ~/Downloads/${file}</code> (or <code>sh ~/Downloads/${file}</code> as root).${allowIbusSwitch ? `<br>💡 Prefer IBus? Type <code>ibus</code> at the confirmation prompt or pass <code>... | doas sh -s -- --ibus</code>.` : ""}`,
@@ -267,6 +273,9 @@ function tLabel(str) {
     .replaceAll("(NixOS 기반 게이밍)", "(NixOS-based Gaming)")
     .replaceAll("(함수형, 설정 파일 기반)", "(Functional, Declarative)")
     .replaceAll("(GNU 함수형)", "(GNU Functional)")
+    .replaceAll("Guix 선언적 설정 (home.scm / config.scm · 기본 권장)", "Guix Declarative Config (home.scm / config.scm · Recommended Default)")
+    .replaceAll("명령형 즉시 설치 (guix install · 대안/스크린샷 참조)", "Imperative Instant Install (guix install · Fallback / See screenshot)")
+    .replaceAll("(대안: ~/.bash_profile)", "(Fallback: ~/.bash_profile)")
     .replaceAll("(스크린샷 참조)", "(See screenshot)")
     .replaceAll("(소스 기반)", "(Source-based)")
     .replaceAll("(Portage 기반)", "(Portage-based)")
@@ -612,7 +621,8 @@ function generateScript() {
   const scriptId = getScriptId(distroKey, currentEdition);
   const templateFamily = getTemplateFamily(distroKey);
   const templateFn = SCRIPT_TEMPLATES[templateFamily] || SCRIPT_TEMPLATES["debian-family"];
-  const ext = distroKey === "nixos" ? "nix" : "sh";
+  const isGuixScm = distroKey === "guix" && currentEdition === "declarative";
+  const ext = distroKey === "nixos" ? "nix" : isGuixScm ? "scm" : "sh";
   const scriptFileName = `${scriptId}.${ext}`;
 
   const params = {
@@ -628,7 +638,7 @@ function generateScript() {
   // UI 업데이트
   scriptTitle.textContent = `${tLabel(currentDistro.name)} ${tLabel(ed.label)} - ${scriptFileName}`;
   downloadBtn.textContent = t.downloadLabel(ext);
-  scriptContent.className = distroKey === "nixos" ? "language-none" : "language-bash";
+  scriptContent.className = (distroKey === "nixos" || isGuixScm) ? "language-none" : "language-bash";
   scriptContent.textContent = script;
   if (typeof Prism !== "undefined" && Prism.highlightAll) {
     Prism.highlightAll();
@@ -674,6 +684,10 @@ function generateScript() {
     if (onelinerLabel) onelinerLabel.textContent = t.nixOnelinerLabel;
     oneliner.textContent = t.nixOnelinerBody(rawUrl, scriptFileName);
     localRunHint.innerHTML = t.nixHint;
+  } else if (isGuixScm) {
+    if (onelinerLabel) onelinerLabel.textContent = t.scmOnelinerLabel;
+    oneliner.textContent = t.scmOnelinerBody(rawUrl, scriptFileName);
+    localRunHint.innerHTML = t.scmHint;
   } else if (distroKey === "alpine" || (distroKey === "ibus" && currentEdition === "alpine")) {
     if (onelinerLabel) onelinerLabel.textContent = t.shOnelinerLabel;
     oneliner.textContent = `wget -qO- ${rawUrl} | doas sh`;
@@ -1067,9 +1081,10 @@ function downloadScript() {
   const t = I18N[currentLang];
   const distroKey = distroSelect.value;
   const scriptId = getScriptId(distroKey, currentEdition);
-  const ext = distroKey === "nixos" ? "nix" : "sh";
+  const isGuixScm = distroKey === "guix" && currentEdition === "declarative";
+  const ext = distroKey === "nixos" ? "nix" : isGuixScm ? "scm" : "sh";
   const scriptFileName = `${scriptId}.${ext}`;
-  const mime = distroKey === "nixos" ? "text/plain" : "text/x-sh";
+  const mime = (distroKey === "nixos" || isGuixScm) ? "text/plain" : "text/x-sh";
   const blob = new Blob([scriptContent.textContent], { type: mime });
   const url = URL.createObjectURL(blob);
   triggerDownloadLink(url, scriptFileName, 1500);

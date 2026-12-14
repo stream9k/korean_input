@@ -4,7 +4,7 @@
 # Usage (no git / chmod / sudo / bash / curl required):
 #   sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh; if command -v curl >/dev/null 2>&1; then curl -fsSL "$U"; else wget -qO- "$U"; fi | sh'
 #   or legacy: curl -fsSL https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash
-#   or local:  sh install.sh [--lang=ko|--lang=en] [--ibus|--fcitx5|--kime|--ime=ibus|fcitx5|kime] [-y|--yes]
+#   or local:  sh install.sh [--lang=ko|--lang=en] [--ibus|--fcitx5|--kime|--ime=ibus|fcitx5|kime] [--imperative] [-y|--yes]
 
 if [ -n "${BASH_VERSION:-}" ]; then
   case ":${SHELLOPTS:-}:" in *:posix:*) set +o posix ;; esac
@@ -209,6 +209,7 @@ SCRIPT_VERSION="1.9.4"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
+GUIX_IMPERATIVE=false
 CLI_IME=""
 RECOMMENDED_IME=""
 IS_ANTIX="false"
@@ -322,6 +323,7 @@ for arg in "$@"; do
       exit 1
       ;;
     -y|--yes) AUTO_YES=true ;;
+    --imperative) GUIX_IMPERATIVE=true ;;
   esac
 done
 
@@ -966,8 +968,8 @@ print_preflight_summary_and_confirm() {
         guix)
           pkg_summary="   - su - $target_user: guix install ibus ibus-hangul font-google-noto-sans-cjk glib:bin dconf"
           cfg_summary=$(msg \
-            "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings/dconf)\n   - ~/.bash_profile 및 ~/.profile 세션별(GNOME·KDE Wayland / Sway / X11 DE·WM) 동적 환경변수·자동실행 추가\n   - $target_home/.config/environment.d/ibus.conf (Qt6 Wayland 안전 설정)\n   - Xfce/MATE/Plasma X11용 $target_home/.config/autostart/ibus-daemon.desktop, Sway/KDE Plasma Wayland 자동 설정\n   - 첫 로그인 1회 안내 등록" \
-            "   - ibus write-cache, configure GNOME/ibus input sources (gsettings/dconf)\n   - Append session-aware env & X11 WM autostart (GNOME/KDE Wayland, Sway, X11 DE/WM) to ~/.bash_profile & ~/.profile\n   - $target_home/.config/environment.d/ibus.conf (Qt6 Wayland-safe)\n   - $target_home/.config/autostart/ibus-daemon.desktop (Xfce/MATE/Plasma X11), Sway & KDE Plasma Wayland config\n   - One-shot first-login guide")
+            "   - ibus write-cache, GNOME/ibus 입력 소스 등록(gsettings/dconf)\n   - ~/.bash_profile 및 ~/.profile 세션별(GNOME·KDE Wayland / Sway / X11 DE·WM) 동적 환경변수·자동실행 추가\n   - Xfce/MATE/Plasma X11용 $target_home/.config/autostart/ibus-daemon.desktop, Sway/KDE Plasma Wayland 자동 설정\n   - 첫 로그인 1회 안내 등록" \
+            "   - ibus write-cache, configure GNOME/ibus input sources (gsettings/dconf)\n   - Append session-aware env & X11 WM autostart (GNOME/KDE Wayland, Sway, X11 DE/WM) to ~/.bash_profile & ~/.profile\n   - $target_home/.config/autostart/ibus-daemon.desktop (Xfce/MATE/Plasma X11), Sway & KDE Plasma Wayland config\n   - One-shot first-login guide")
           ;;
       esac
 
@@ -1133,8 +1135,8 @@ print_preflight_summary_and_confirm() {
             "   - su - $target_user: (fcitx5-hangul 미존재 시 guix pull 후) guix install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk" \
             "   - su - $target_user: (if fcitx5-hangul is missing: guix pull, then) guix install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk")
           cfg_summary=$(msg \
-            "   - ~/.bash_profile (또는 ~/.profile) GUIX_PROFILE 및 환경변수 추가\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록" \
-            "   - Append GUIX_PROFILE & env vars to ~/.bash_profile (or ~/.profile)\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}\n   - $target_home/.config/autostart/fcitx5.desktop and one-shot first-login guide")
+            "   - ~/.bash_profile 및 ~/.profile GUIX_PROFILE/etc/profile 소싱·세션별(GNOME·KDE Wayland / Sway / X11 DE·WM) 동적 환경변수·자동실행 추가\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}, Sway/KDE Plasma Wayland 자동 설정\n   - $target_home/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록" \
+            "   - Append GUIX_PROFILE/etc/profile sourcing & session-aware env/autostart (GNOME/KDE Wayland, Sway, X11 DE/WM) to ~/.bash_profile & ~/.profile\n   - $target_home/.config/fcitx5/{profile,config}${fcitx5_note}, Sway & KDE Plasma Wayland config\n   - $target_home/.config/autostart/fcitx5.desktop and one-shot first-login guide")
           extra_warn=$(msg \
             " ${ICO_WARN} 참고: 현재 Guix 채널에 fcitx5-hangul이 없으면 'guix pull'을 먼저 자동 실행합니다 (수 분 소요)." \
             " ${ICO_WARN} Note: If fcitx5-hangul is missing from the current Guix channel, 'guix pull' will run automatically first (may take several minutes).")
@@ -2593,6 +2595,7 @@ EOF
   for ef in /etc/environment "$target_home/.xsessionrc" "$target_home/.xprofile" "$target_home/.bash_profile" "$target_home/.zprofile" "$target_home/.profile" "$target_home/.xim" "$target_home/.config/openbox/autostart" "$target_home/.desktop-session/startup" "$target_home/.icewm/startup" "$target_home/.fluxbox/startup"; do
     if [[ -f "$ef" && -w "$ef" ]]; then
       if [[ "$ef" == "/etc/environment" ]]; then
+        [[ "${FAMILY:-}" == "guix" || -L "$ef" ]] && continue
         if grep -qE "$etc_env_line_re" "$ef" 2>/dev/null; then
           grep -Ev "$etc_env_line_re" "$ef" > "${ef}.tmp" || true
           cat "${ef}.tmp" > "$ef"
@@ -2877,66 +2880,68 @@ configure_ibus_user_session() {
   fi
 
   log "$(msg "[3/3] ibus 프레임워크 및 환경변수 설정..." "[3/3] Configuring ibus framework and environment variables...")"
-  local ibus_env="$target_home/.config/environment.d/ibus.conf"
-  mkdir -p "$(dirname "$ibus_env")"
-  if [[ "$cutefish_wl" == "true" ]]; then
-    cat > "$ibus_env" <<'EOF'
+  if [[ "$family" != "guix" ]]; then
+    local ibus_env="$target_home/.config/environment.d/ibus.conf"
+    mkdir -p "$(dirname "$ibus_env")"
+    if [[ "$cutefish_wl" == "true" ]]; then
+      cat > "$ibus_env" <<'EOF'
 # Cutefish Wayland: cutefish-compositor manages IBus Wayland natively (zwp_input_method_v2)
 # Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Cutefish Wayland
 XMODIFIERS=@im=ibus
 EOF
-    if [[ -f /etc/environment && -w /etc/environment ]]; then
-      if grep -qE '^[[:space:]]*((GTK|QT)_IM_MODULE=['\''"]?ibus['\''"]?|INPUT_METHOD=['\''"]?ibus['\''"]?)[[:space:]]*(#.*)?$' /etc/environment 2>/dev/null; then
-        grep -Ev '^[[:space:]]*((GTK|QT)_IM_MODULE=['\''"]?ibus['\''"]?|INPUT_METHOD=['\''"]?ibus['\''"]?)[[:space:]]*(#.*)?$' /etc/environment > /etc/environment.tmp || true
-        cat /etc/environment.tmp > /etc/environment
-        rm -f /etc/environment.tmp
-      fi
-    fi
-    if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
-      if ! grep -qE '^[[:space:]]*XMODIFIERS=['\''"]?@im=ibus['\''"]?' /etc/environment 2>/dev/null; then
-        if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
-          printf '\n' >> /etc/environment
+      if [[ -f /etc/environment && -w /etc/environment ]]; then
+        if grep -qE '^[[:space:]]*((GTK|QT)_IM_MODULE=['\''"]?ibus['\''"]?|INPUT_METHOD=['\''"]?ibus['\''"]?)[[:space:]]*(#.*)?$' /etc/environment 2>/dev/null; then
+          grep -Ev '^[[:space:]]*((GTK|QT)_IM_MODULE=['\''"]?ibus['\''"]?|INPUT_METHOD=['\''"]?ibus['\''"]?)[[:space:]]*(#.*)?$' /etc/environment > /etc/environment.tmp || true
+          cat /etc/environment.tmp > /etc/environment
+          rm -f /etc/environment.tmp
         fi
-        cat >> /etc/environment <<'EOF'
-
-# ibus environment variables (XWayland)
-XMODIFIERS=@im=ibus
-EOF
       fi
-    fi
-  elif [[ "$family" == "guix" ]] || [[ "${desktop,,}" == *"gnome"* && "$session_type" == "wayland" ]]; then
-    cat > "$ibus_env" <<'EOF'
-# GNOME / KDE Plasma Wayland safe env: let Qt6 use native text-input-v3 (fixes Konsole)
-QT_IM_MODULES="wayland;ibus"
-XMODIFIERS=@im=ibus
-EOF
-  else
-    cat > "$ibus_env" <<'EOF'
-GTK_IM_MODULE=ibus
-QT_IM_MODULE=ibus
-XMODIFIERS=@im=ibus
-EOF
-    if [[ "$family" == "opensuse" || "$family" == "opensuse-transactional" ]]; then
-      echo "INPUT_METHOD=ibus" >> "$ibus_env"
-    fi
-    if [[ "$family" != "guix" ]] && [[ ! "${desktop,,}" == *"gnome"* || ! -d /run/systemd/system ]]; then
       if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
-        if ! grep -q "GTK_IM_MODULE=ibus" /etc/environment 2>/dev/null; then
+        if ! grep -qE '^[[:space:]]*XMODIFIERS=['\''"]?@im=ibus['\''"]?' /etc/environment 2>/dev/null; then
           if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
             printf '\n' >> /etc/environment
           fi
           cat >> /etc/environment <<'EOF'
+
+# ibus environment variables (XWayland)
+XMODIFIERS=@im=ibus
+EOF
+        fi
+      fi
+    elif [[ "${desktop,,}" == *"gnome"* && "$session_type" == "wayland" ]]; then
+      cat > "$ibus_env" <<'EOF'
+# GNOME / KDE Plasma Wayland safe env: let Qt6 use native text-input-v3 (fixes Konsole)
+QT_IM_MODULES="wayland;ibus"
+XMODIFIERS=@im=ibus
+EOF
+    else
+      cat > "$ibus_env" <<'EOF'
+GTK_IM_MODULE=ibus
+QT_IM_MODULE=ibus
+XMODIFIERS=@im=ibus
+EOF
+      if [[ "$family" == "opensuse" || "$family" == "opensuse-transactional" ]]; then
+        echo "INPUT_METHOD=ibus" >> "$ibus_env"
+      fi
+      if [[ ! "${desktop,,}" == *"gnome"* || ! -d /run/systemd/system ]]; then
+        if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
+          if ! grep -q "GTK_IM_MODULE=ibus" /etc/environment 2>/dev/null; then
+            if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
+              printf '\n' >> /etc/environment
+            fi
+            cat >> /etc/environment <<'EOF'
 
 # ibus 환경변수
 GTK_IM_MODULE=ibus
 QT_IM_MODULE=ibus
 XMODIFIERS=@im=ibus
 EOF
+          fi
         fi
       fi
     fi
+    chown -R "$target_uid:$target_gid" "$(dirname "$ibus_env")"
   fi
-  chown -R "$target_uid:$target_gid" "$(dirname "$ibus_env")"
 
   case "$family" in
     debian-family|vanilla)
@@ -3259,6 +3264,133 @@ main() {
     exit 0
   fi
 
+  if [[ "$FAMILY" == "guix" && "$GUIX_IMPERATIVE" != "true" ]]; then
+    echo
+    echo "============================================================"
+    if [[ "$IS_KO" == "true" ]]; then
+      echo " ${ICO_INFO} GNU Guix System은 함수형·선언적 OS이므로 Guix Home(home.scm) 또는 /etc/config.scm 선언적 설정을 기본으로 권장합니다."
+      echo " (/etc/environment를 직접 수정하지 않는 Guix 정석 방식)"
+      echo
+      echo " [방법 1] Guix Home (~/home.scm, 권장):"
+      echo "   (use-modules (gnu home) (gnu services) (gnu home services) (gnu packages))"
+      echo "   (home-environment"
+      echo "     (packages (specifications->packages"
+      if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+        echo "       '(\"fcitx5\" \"fcitx5-hangul\" \"fcitx5-gtk\" \"fcitx5-qt\" \"fcitx5-configtool\" \"font-google-noto-sans-cjk\")))"
+      else
+        echo "       '(\"ibus\" \"ibus-hangul\" \"font-google-noto-sans-cjk\" \"glib:bin\" \"dconf\")))"
+      fi
+      echo "     (services"
+      echo "       (list (simple-service 'korean-ime-env home-environment-variables-service-type"
+      if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+        echo "               '((\"XMODIFIERS\" . \"@im=fcitx\") (\"GTK_IM_MODULE\" . \"fcitx\") (\"QT_IM_MODULE\" . \"fcitx\"))))))"
+      else
+        echo "               '((\"XMODIFIERS\" . \"@im=ibus\") (\"GTK_IM_MODULE\" . \"ibus\") (\"QT_IM_MODULE\" . \"ibus\"))))))"
+      fi
+      echo
+      echo " [방법 2] Guix System (/etc/config.scm, 로그인 화면(GDM) 한글 폰트·전역 환경변수):"
+      echo "   - (packages ...) 에 (specification->package \"font-google-noto-sans-cjk\") 추가"
+      echo "   - 전역 환경변수가 필요하면 (simple-service 'korean-ime-session-env session-environment-service-type ...) 사용"
+      echo
+      echo " 상세 예시: https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
+      echo " 적용: guix home reconfigure ~/home.scm  (또는 sudo guix system reconfigure /etc/config.scm)"
+      echo "------------------------------------------------------------"
+      echo " ${ICO_TIP} 대안 (선언적 설정이 어렵거나 작동하지 않을 때):"
+      echo "    guix install + ~/.bash_profile 기반 명령형 즉시 설치(--imperative)도 지원합니다 (/etc/environment 미수정)."
+    else
+      echo " ${ICO_INFO} GNU Guix System is a declarative/functional OS. Declarative setup via Guix Home (home.scm) or /etc/config.scm is recommended by default."
+      echo " (Native Guix approach without manually editing /etc/environment)"
+      echo
+      echo " [Option 1] Guix Home (~/home.scm, recommended):"
+      echo "   (use-modules (gnu home) (gnu services) (gnu home services) (gnu packages))"
+      echo "   (home-environment"
+      echo "     (packages (specifications->packages"
+      if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+        echo "       '(\"fcitx5\" \"fcitx5-hangul\" \"fcitx5-gtk\" \"fcitx5-qt\" \"fcitx5-configtool\" \"font-google-noto-sans-cjk\")))"
+      else
+        echo "       '(\"ibus\" \"ibus-hangul\" \"font-google-noto-sans-cjk\" \"glib:bin\" \"dconf\")))"
+      fi
+      echo "     (services"
+      echo "       (list (simple-service 'korean-ime-env home-environment-variables-service-type"
+      if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+        echo "               '((\"XMODIFIERS\" . \"@im=fcitx\") (\"GTK_IM_MODULE\" . \"fcitx\") (\"QT_IM_MODULE\" . \"fcitx\"))))))"
+      else
+        echo "               '((\"XMODIFIERS\" . \"@im=ibus\") (\"GTK_IM_MODULE\" . \"ibus\") (\"QT_IM_MODULE\" . \"ibus\"))))))"
+      fi
+      echo
+      echo " [Option 2] Guix System (/etc/config.scm, GDM Korean fonts & global session env):"
+      echo "   - Add (specification->package \"font-google-noto-sans-cjk\") to (packages ...)"
+      echo "   - Use (simple-service 'korean-ime-session-env session-environment-service-type ...) if global env is needed"
+      echo
+      echo " Full example: https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
+      echo " Apply: guix home reconfigure ~/home.scm  (or sudo guix system reconfigure /etc/config.scm)"
+      echo "------------------------------------------------------------"
+      echo " ${ICO_TIP} Fallback (if declarative setup fails or you need an instant setup):"
+      echo "    Imperative instant install (--imperative via guix install + ~/.bash_profile) is also available without modifying /etc/environment."
+    fi
+    echo "============================================================"
+
+    if [[ "$AUTO_YES" == "true" ]]; then
+      echo " $(msg "${ICO_INFO} 비대화형 모드(-y/--yes)에서는 선언적 안내만 출력하고 시스템을 변경하지 않습니다." "${ICO_INFO} Non-interactive mode (-y/--yes) prints declarative instructions only without modifying the system.")"
+      echo " $(msg "   명령형 즉시 설치를 대안으로 실행하려면 '--imperative --yes' 옵션을 추가하세요." "   To run the imperative instant fallback instead, add '--imperative --yes'.")"
+      exit 0
+    fi
+
+    local _CONFIRM_TTY_MODE=""
+    if ! resolve_confirm_tty; then
+      echo " $(msg "${ICO_INFO} 대화형 터미널이 없어 선언적 안내만 출력했습니다. 명령형 즉시 설치가 필요하면 '--imperative --yes'를 전달하세요." "${ICO_INFO} No interactive terminal available; printed declarative guide only. Pass '--imperative --yes' for imperative instant install.")"
+      exit 0
+    fi
+
+    local _guix_prompt _guix_reply=""
+    _guix_prompt=$(msg "선언적 설정 대신 지금 바로 명령형(guix install) 즉시 설치를 대안으로 진행하시겠습니까? [y/N]: " "Proceed with imperative instant install (guix install) as a fallback instead? [y/N]: ")
+    case "$_CONFIRM_TTY_MODE" in
+      devtty)
+        if [[ -t 1 ]]; then
+          printf " %s" "$_guix_prompt"
+        elif ( : >/dev/tty ) 2>/dev/null; then
+          printf " %s" "$_guix_prompt" >/dev/tty
+        else
+          printf " %s" "$_guix_prompt" >&2
+        fi
+        IFS= read -r _guix_reply </dev/tty || _guix_reply=""
+        ;;
+      fd0)
+        printf " %s" "$_guix_prompt"
+        IFS= read -r _guix_reply || _guix_reply=""
+        ;;
+      fd1)
+        printf " %s" "$_guix_prompt"
+        IFS= read -r _guix_reply <&1 || _guix_reply=""
+        ;;
+      fd2)
+        printf " %s" "$_guix_prompt" >&2
+        IFS= read -r _guix_reply <&2 || _guix_reply=""
+        ;;
+      path:*)
+        local _guix_tty_path="${_CONFIRM_TTY_MODE#path:}"
+        if [[ -t 1 ]]; then
+          printf " %s" "$_guix_prompt"
+        elif [[ -t 2 ]]; then
+          printf " %s" "$_guix_prompt" >&2
+        else
+          printf " %s" "$_guix_prompt" >"$_guix_tty_path"
+        fi
+        IFS= read -r _guix_reply <"$_guix_tty_path" || _guix_reply=""
+        ;;
+    esac
+    case "$_guix_reply" in
+      y|Y|yes|YES)
+        echo
+        echo " $(msg "${ICO_ARROW} 대안 모드: 명령형 즉시 설치(guix install + ~/.bash_profile) 절차로 진행합니다..." "${ICO_ARROW} Fallback mode: proceeding with imperative instant install (guix install + ~/.bash_profile)...")"
+        ;;
+      *)
+        echo " $(msg "${ICO_OK} 시스템을 변경하지 않고 종료합니다. 위 선언적 설정을 home.scm / /etc/config.scm 에 적용해 보세요." "${ICO_OK} Exited without modifying your system. Apply the declarative config above to home.scm / /etc/config.scm.")"
+        exit 0
+        ;;
+    esac
+  fi
+
   if [[ "$FAMILY" == "kaos" ]]; then
     echo
     echo "============================================================"
@@ -3271,6 +3403,133 @@ main() {
     fi
     echo "============================================================"
     exit 0
+  fi
+
+  if [[ "$FAMILY" == "guix" && "$GUIX_IMPERATIVE" != "true" ]]; then
+    echo
+    echo "============================================================"
+    if [[ "$IS_KO" == "true" ]]; then
+      echo " ${ICO_INFO} GNU Guix System은 함수형·선언적 OS이므로 Guix Home(home.scm) 또는 /etc/config.scm 선언적 설정을 기본으로 권장합니다."
+      echo " (/etc/environment를 직접 수정하지 않는 Guix 정석 방식)"
+      echo
+      echo " [방법 1] Guix Home (~/home.scm, 권장):"
+      echo "   (use-modules (gnu home) (gnu services) (gnu home services) (gnu packages))"
+      echo "   (home-environment"
+      echo "     (packages (specifications->packages"
+      if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+        echo "       '(\"fcitx5\" \"fcitx5-hangul\" \"fcitx5-gtk\" \"fcitx5-qt\" \"fcitx5-configtool\" \"font-google-noto-sans-cjk\")))"
+      else
+        echo "       '(\"ibus\" \"ibus-hangul\" \"font-google-noto-sans-cjk\" \"glib:bin\" \"dconf\")))"
+      fi
+      echo "     (services"
+      echo "       (list (simple-service 'korean-ime-env home-environment-variables-service-type"
+      if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+        echo "               '((\"XMODIFIERS\" . \"@im=fcitx\") (\"GTK_IM_MODULE\" . \"fcitx\") (\"QT_IM_MODULE\" . \"fcitx\"))))))"
+      else
+        echo "               '((\"XMODIFIERS\" . \"@im=ibus\") (\"GTK_IM_MODULE\" . \"ibus\") (\"QT_IM_MODULE\" . \"ibus\"))))))"
+      fi
+      echo
+      echo " [방법 2] Guix System (/etc/config.scm, 로그인 화면(GDM) 한글 폰트·전역 환경변수):"
+      echo "   - (packages ...) 에 (specification->package \"font-google-noto-sans-cjk\") 추가"
+      echo "   - 전역 환경변수가 필요하면 (simple-service 'korean-ime-session-env session-environment-service-type ...) 사용"
+      echo
+      echo " 상세 예시: https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
+      echo " 적용: guix home reconfigure ~/home.scm  (또는 sudo guix system reconfigure /etc/config.scm)"
+      echo "------------------------------------------------------------"
+      echo " ${ICO_TIP} 대안 (선언적 설정이 어렵거나 작동하지 않을 때):"
+      echo "    guix install + ~/.bash_profile 기반 명령형 즉시 설치(--imperative)도 지원합니다 (/etc/environment 미수정)."
+    else
+      echo " ${ICO_INFO} GNU Guix System is a declarative/functional OS. Declarative setup via Guix Home (home.scm) or /etc/config.scm is recommended by default."
+      echo " (Native Guix approach without manually editing /etc/environment)"
+      echo
+      echo " [Option 1] Guix Home (~/home.scm, recommended):"
+      echo "   (use-modules (gnu home) (gnu services) (gnu home services) (gnu packages))"
+      echo "   (home-environment"
+      echo "     (packages (specifications->packages"
+      if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+        echo "       '(\"fcitx5\" \"fcitx5-hangul\" \"fcitx5-gtk\" \"fcitx5-qt\" \"fcitx5-configtool\" \"font-google-noto-sans-cjk\")))"
+      else
+        echo "       '(\"ibus\" \"ibus-hangul\" \"font-google-noto-sans-cjk\" \"glib:bin\" \"dconf\")))"
+      fi
+      echo "     (services"
+      echo "       (list (simple-service 'korean-ime-env home-environment-variables-service-type"
+      if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+        echo "               '((\"XMODIFIERS\" . \"@im=fcitx\") (\"GTK_IM_MODULE\" . \"fcitx\") (\"QT_IM_MODULE\" . \"fcitx\"))))))"
+      else
+        echo "               '((\"XMODIFIERS\" . \"@im=ibus\") (\"GTK_IM_MODULE\" . \"ibus\") (\"QT_IM_MODULE\" . \"ibus\"))))))"
+      fi
+      echo
+      echo " [Option 2] Guix System (/etc/config.scm, GDM Korean fonts & global session env):"
+      echo "   - Add (specification->package \"font-google-noto-sans-cjk\") to (packages ...)"
+      echo "   - Use (simple-service 'korean-ime-session-env session-environment-service-type ...) if global env is needed"
+      echo
+      echo " Full example: https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
+      echo " Apply: guix home reconfigure ~/home.scm  (or sudo guix system reconfigure /etc/config.scm)"
+      echo "------------------------------------------------------------"
+      echo " ${ICO_TIP} Fallback (if declarative setup fails or you need an instant setup):"
+      echo "    Imperative instant install (--imperative via guix install + ~/.bash_profile) is also available without modifying /etc/environment."
+    fi
+    echo "============================================================"
+
+    if [[ "$AUTO_YES" == "true" ]]; then
+      echo " $(msg "${ICO_INFO} 비대화형 모드(-y/--yes)에서는 선언적 안내만 출력하고 시스템을 변경하지 않습니다." "${ICO_INFO} Non-interactive mode (-y/--yes) prints declarative instructions only without modifying the system.")"
+      echo " $(msg "   명령형 즉시 설치를 대안으로 실행하려면 '--imperative --yes' 옵션을 추가하세요." "   To run the imperative instant fallback instead, add '--imperative --yes'.")"
+      exit 0
+    fi
+
+    local _CONFIRM_TTY_MODE=""
+    if ! resolve_confirm_tty; then
+      echo " $(msg "${ICO_INFO} 대화형 터미널이 없어 선언적 안내만 출력했습니다. 명령형 즉시 설치가 필요하면 '--imperative --yes'를 전달하세요." "${ICO_INFO} No interactive terminal available; printed declarative guide only. Pass '--imperative --yes' for imperative instant install.")"
+      exit 0
+    fi
+
+    local _guix_prompt _guix_reply=""
+    _guix_prompt=$(msg "선언적 설정 대신 지금 바로 명령형(guix install) 즉시 설치를 대안으로 진행하시겠습니까? [y/N]: " "Proceed with imperative instant install (guix install) as a fallback instead? [y/N]: ")
+    case "$_CONFIRM_TTY_MODE" in
+      devtty)
+        if [[ -t 1 ]]; then
+          printf " %s" "$_guix_prompt"
+        elif ( : >/dev/tty ) 2>/dev/null; then
+          printf " %s" "$_guix_prompt" >/dev/tty
+        else
+          printf " %s" "$_guix_prompt" >&2
+        fi
+        IFS= read -r _guix_reply </dev/tty || _guix_reply=""
+        ;;
+      fd0)
+        printf " %s" "$_guix_prompt"
+        IFS= read -r _guix_reply || _guix_reply=""
+        ;;
+      fd1)
+        printf " %s" "$_guix_prompt"
+        IFS= read -r _guix_reply <&1 || _guix_reply=""
+        ;;
+      fd2)
+        printf " %s" "$_guix_prompt" >&2
+        IFS= read -r _guix_reply <&2 || _guix_reply=""
+        ;;
+      path:*)
+        local _guix_tty_path="${_CONFIRM_TTY_MODE#path:}"
+        if [[ -t 1 ]]; then
+          printf " %s" "$_guix_prompt"
+        elif [[ -t 2 ]]; then
+          printf " %s" "$_guix_prompt" >&2
+        else
+          printf " %s" "$_guix_prompt" >"$_guix_tty_path"
+        fi
+        IFS= read -r _guix_reply <"$_guix_tty_path" || _guix_reply=""
+        ;;
+    esac
+    case "$_guix_reply" in
+      y|Y|yes|YES)
+        echo
+        echo " $(msg "${ICO_ARROW} 대안 모드: 명령형 즉시 설치(guix install + ~/.bash_profile) 절차로 진행합니다..." "${ICO_ARROW} Fallback mode: proceeding with imperative instant install (guix install + ~/.bash_profile)...")"
+        ;;
+      *)
+        echo " $(msg "${ICO_OK} 시스템을 변경하지 않고 종료합니다. 위 선언적 설정을 home.scm / /etc/config.scm 에 적용해 보세요." "${ICO_OK} Exited without modifying your system. Apply the declarative config above to home.scm / /etc/config.scm.")"
+        exit 0
+        ;;
+    esac
   fi
 
   if [[ "${ID:-}" =~ ^[Aa][Nn][Tt][Ii][Xx]$ || "${PRETTY_NAME:-}" == *antiX* || -f /etc/antix-version ]]; then
@@ -3401,6 +3660,133 @@ main() {
     fi
     echo "============================================================"
     exit 0
+  fi
+
+  if [[ "$FAMILY" == "guix" && "$GUIX_IMPERATIVE" != "true" ]]; then
+    echo
+    echo "============================================================"
+    if [[ "$IS_KO" == "true" ]]; then
+      echo " ${ICO_INFO} GNU Guix System은 함수형·선언적 OS이므로 Guix Home(home.scm) 또는 /etc/config.scm 선언적 설정을 기본으로 권장합니다."
+      echo " (/etc/environment를 직접 수정하지 않는 Guix 정석 방식)"
+      echo
+      echo " [방법 1] Guix Home (~/home.scm, 권장):"
+      echo "   (use-modules (gnu home) (gnu services) (gnu home services) (gnu packages))"
+      echo "   (home-environment"
+      echo "     (packages (specifications->packages"
+      if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+        echo "       '(\"fcitx5\" \"fcitx5-hangul\" \"fcitx5-gtk\" \"fcitx5-qt\" \"fcitx5-configtool\" \"font-google-noto-sans-cjk\")))"
+      else
+        echo "       '(\"ibus\" \"ibus-hangul\" \"font-google-noto-sans-cjk\" \"glib:bin\" \"dconf\")))"
+      fi
+      echo "     (services"
+      echo "       (list (simple-service 'korean-ime-env home-environment-variables-service-type"
+      if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+        echo "               '((\"XMODIFIERS\" . \"@im=fcitx\") (\"GTK_IM_MODULE\" . \"fcitx\") (\"QT_IM_MODULE\" . \"fcitx\"))))))"
+      else
+        echo "               '((\"XMODIFIERS\" . \"@im=ibus\") (\"GTK_IM_MODULE\" . \"ibus\") (\"QT_IM_MODULE\" . \"ibus\"))))))"
+      fi
+      echo
+      echo " [방법 2] Guix System (/etc/config.scm, 로그인 화면(GDM) 한글 폰트·전역 환경변수):"
+      echo "   - (packages ...) 에 (specification->package \"font-google-noto-sans-cjk\") 추가"
+      echo "   - 전역 환경변수가 필요하면 (simple-service 'korean-ime-session-env session-environment-service-type ...) 사용"
+      echo
+      echo " 상세 예시: https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
+      echo " 적용: guix home reconfigure ~/home.scm  (또는 sudo guix system reconfigure /etc/config.scm)"
+      echo "------------------------------------------------------------"
+      echo " ${ICO_TIP} 대안 (선언적 설정이 어렵거나 작동하지 않을 때):"
+      echo "    guix install + ~/.bash_profile 기반 명령형 즉시 설치(--imperative)도 지원합니다 (/etc/environment 미수정)."
+    else
+      echo " ${ICO_INFO} GNU Guix System is a declarative/functional OS. Declarative setup via Guix Home (home.scm) or /etc/config.scm is recommended by default."
+      echo " (Native Guix approach without manually editing /etc/environment)"
+      echo
+      echo " [Option 1] Guix Home (~/home.scm, recommended):"
+      echo "   (use-modules (gnu home) (gnu services) (gnu home services) (gnu packages))"
+      echo "   (home-environment"
+      echo "     (packages (specifications->packages"
+      if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+        echo "       '(\"fcitx5\" \"fcitx5-hangul\" \"fcitx5-gtk\" \"fcitx5-qt\" \"fcitx5-configtool\" \"font-google-noto-sans-cjk\")))"
+      else
+        echo "       '(\"ibus\" \"ibus-hangul\" \"font-google-noto-sans-cjk\" \"glib:bin\" \"dconf\")))"
+      fi
+      echo "     (services"
+      echo "       (list (simple-service 'korean-ime-env home-environment-variables-service-type"
+      if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+        echo "               '((\"XMODIFIERS\" . \"@im=fcitx\") (\"GTK_IM_MODULE\" . \"fcitx\") (\"QT_IM_MODULE\" . \"fcitx\"))))))"
+      else
+        echo "               '((\"XMODIFIERS\" . \"@im=ibus\") (\"GTK_IM_MODULE\" . \"ibus\") (\"QT_IM_MODULE\" . \"ibus\"))))))"
+      fi
+      echo
+      echo " [Option 2] Guix System (/etc/config.scm, GDM Korean fonts & global session env):"
+      echo "   - Add (specification->package \"font-google-noto-sans-cjk\") to (packages ...)"
+      echo "   - Use (simple-service 'korean-ime-session-env session-environment-service-type ...) if global env is needed"
+      echo
+      echo " Full example: https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
+      echo " Apply: guix home reconfigure ~/home.scm  (or sudo guix system reconfigure /etc/config.scm)"
+      echo "------------------------------------------------------------"
+      echo " ${ICO_TIP} Fallback (if declarative setup fails or you need an instant setup):"
+      echo "    Imperative instant install (--imperative via guix install + ~/.bash_profile) is also available without modifying /etc/environment."
+    fi
+    echo "============================================================"
+
+    if [[ "$AUTO_YES" == "true" ]]; then
+      echo " $(msg "${ICO_INFO} 비대화형 모드(-y/--yes)에서는 선언적 안내만 출력하고 시스템을 변경하지 않습니다." "${ICO_INFO} Non-interactive mode (-y/--yes) prints declarative instructions only without modifying the system.")"
+      echo " $(msg "   명령형 즉시 설치를 대안으로 실행하려면 '--imperative --yes' 옵션을 추가하세요." "   To run the imperative instant fallback instead, add '--imperative --yes'.")"
+      exit 0
+    fi
+
+    local _CONFIRM_TTY_MODE=""
+    if ! resolve_confirm_tty; then
+      echo " $(msg "${ICO_INFO} 대화형 터미널이 없어 선언적 안내만 출력했습니다. 명령형 즉시 설치가 필요하면 '--imperative --yes'를 전달하세요." "${ICO_INFO} No interactive terminal available; printed declarative guide only. Pass '--imperative --yes' for imperative instant install.")"
+      exit 0
+    fi
+
+    local _guix_prompt _guix_reply=""
+    _guix_prompt=$(msg "선언적 설정 대신 지금 바로 명령형(guix install) 즉시 설치를 대안으로 진행하시겠습니까? [y/N]: " "Proceed with imperative instant install (guix install) as a fallback instead? [y/N]: ")
+    case "$_CONFIRM_TTY_MODE" in
+      devtty)
+        if [[ -t 1 ]]; then
+          printf " %s" "$_guix_prompt"
+        elif ( : >/dev/tty ) 2>/dev/null; then
+          printf " %s" "$_guix_prompt" >/dev/tty
+        else
+          printf " %s" "$_guix_prompt" >&2
+        fi
+        IFS= read -r _guix_reply </dev/tty || _guix_reply=""
+        ;;
+      fd0)
+        printf " %s" "$_guix_prompt"
+        IFS= read -r _guix_reply || _guix_reply=""
+        ;;
+      fd1)
+        printf " %s" "$_guix_prompt"
+        IFS= read -r _guix_reply <&1 || _guix_reply=""
+        ;;
+      fd2)
+        printf " %s" "$_guix_prompt" >&2
+        IFS= read -r _guix_reply <&2 || _guix_reply=""
+        ;;
+      path:*)
+        local _guix_tty_path="${_CONFIRM_TTY_MODE#path:}"
+        if [[ -t 1 ]]; then
+          printf " %s" "$_guix_prompt"
+        elif [[ -t 2 ]]; then
+          printf " %s" "$_guix_prompt" >&2
+        else
+          printf " %s" "$_guix_prompt" >"$_guix_tty_path"
+        fi
+        IFS= read -r _guix_reply <"$_guix_tty_path" || _guix_reply=""
+        ;;
+    esac
+    case "$_guix_reply" in
+      y|Y|yes|YES)
+        echo
+        echo " $(msg "${ICO_ARROW} 대안 모드: 명령형 즉시 설치(guix install + ~/.bash_profile) 절차로 진행합니다..." "${ICO_ARROW} Fallback mode: proceeding with imperative instant install (guix install + ~/.bash_profile)...")"
+        ;;
+      *)
+        echo " $(msg "${ICO_OK} 시스템을 변경하지 않고 종료합니다. 위 선언적 설정을 home.scm / /etc/config.scm 에 적용해 보세요." "${ICO_OK} Exited without modifying your system. Apply the declarative config above to home.scm / /etc/config.scm.")"
+        exit 0
+        ;;
+    esac
   fi
 
   local TARGET_USER TARGET_HOME TARGET_UID TARGET_GID DESKTOP SESSION_TYPE EXISTING_IME MANDRIVA_PKG_MGR=""
@@ -3892,6 +4278,7 @@ EOF
       echo " ${ICO_PIN} Guix 로그인 화면(GDM) 한글 폰트: /etc/config.scm 의 (packages ...) 에"
       echo "    (specification->package \"font-google-noto-sans-cjk\") 를 추가한 뒤"
       echo "    'sudo guix system reconfigure /etc/config.scm' 을 실행하세요."
+      echo " ${ICO_INFO} 선언적 설정 예시(Guix Home / config.scm): https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
     fi
     echo " ${ICO_LOG} 로그: $LOG_FILE"
     echo " ${ICO_SEARCH} 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
@@ -3915,6 +4302,7 @@ EOF
     if [[ "$FAMILY" == "guix" ]]; then
       echo " ${ICO_PIN} Guix login screen (GDM) Korean fonts: add (specification->package \"font-google-noto-sans-cjk\")"
       echo "    to (packages ...) in /etc/config.scm, then run 'sudo guix system reconfigure /etc/config.scm'."
+      echo " ${ICO_INFO} Declarative config example (Guix Home / config.scm): https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
     fi
     echo " ${ICO_LOG} Log: $LOG_FILE"
     echo " ${ICO_SEARCH} Troubleshooting: If Korean input doesn't work, refer to Step 3 (Post-Install Verification) at https://stream9k.github.io/korean_input/"

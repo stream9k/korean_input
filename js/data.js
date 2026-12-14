@@ -437,11 +437,26 @@ const DISTRO_DATA = {
     name: "Guix System (스크린샷 참조)",
     base: "Independent (GNU 함수형)",
     pkgMgr: "guix",
-    imConfig: "~/.bash_profile / config.scm",
+    imConfig: "home.scm / config.scm (대안: ~/.bash_profile)",
     editions: {
-      desktop: { label: "Guix System Desktop (스크린샷 참조)", status: "experimental" }
+      declarative: {
+        label: "Guix 선언적 설정 (home.scm / config.scm · 기본 권장)",
+        status: "beta",
+        notice: {
+          ko: "💡 <strong>Guix 정석(선언적 방식)</strong>을 기본으로 권장합니다. <code>reconfigure</code>가 어렵거나 작동하지 않을 때는 옆의 <strong>명령형 즉시 설치 (guix install)</strong> 에디션을 대안으로 사용하세요.",
+          en: "💡 <strong>Declarative setup</strong> is recommended by default on GNU Guix. If <code>reconfigure</code> fails or you need an instant setup, switch to the <strong>Imperative Instant Install (guix install)</strong> edition as a fallback."
+        }
+      },
+      desktop: {
+        label: "명령형 즉시 설치 (guix install · 대안/스크린샷 참조)",
+        status: "experimental",
+        notice: {
+          ko: "⚡ <strong>인스턴트 대안(명령형)</strong>: 선언적 설정이 잘 안 되거나 즉시 테스트할 때 <code>guix install</code>과 <code>~/.bash_profile</code>로 바로 적용합니다(<code>/etc/environment</code> 미수정). 장기 관리는 <strong>Guix 선언적 설정</strong> 에디션을 권장합니다.",
+          en: "⚡ <strong>Instant Fallback (Imperative)</strong>: Installs immediately via <code>guix install</code> and <code>~/.bash_profile</code> (without touching <code>/etc/environment</code>). For declarative management, use the <strong>Guix Declarative Config</strong> edition."
+        }
+      }
     },
-    defaultEdition: "desktop"
+    defaultEdition: "declarative"
   },
   sparky: {
     name: "SparkyLinux",
@@ -799,7 +814,7 @@ function getScriptId(distroKey, editionKey) {
     },
     vanilla: { gnome: "vanilla-gnome" },
     alt: { workstation: "alt-workstation" },
-    guix: { desktop: "guix-desktop" },
+    guix: { desktop: "guix-desktop", declarative: "guix-declarative" },
     sparky: {
       lxqt: "sparky-lxqt",
       xfce: "sparky-xfce",

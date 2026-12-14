@@ -61,9 +61,8 @@ function main() {
     if (!templateFn) {
       throw new Error(`Missing template for family "${family}" (distro "${distroKey}")`);
     }
-    const ext = distroKey === "nixos" ? "nix" : "sh";
-
     for (const [editionKey, edition] of Object.entries(distro.editions)) {
+      const ext = distroKey === "nixos" ? "nix" : (distroKey === "guix" && editionKey === "declarative") ? "scm" : "sh";
       const scriptId = getScriptId(distroKey, editionKey);
       const outDir = path.join(SCRIPTS_DIR, family);
       const fileName = `${scriptId}.${ext}`;

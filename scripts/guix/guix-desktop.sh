@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Guix System (스크린샷 참조) Guix System Desktop (스크린샷 참조) - 한글 입력기(fcitx5-hangul) 자동 설치
+# Guix System (스크린샷 참조) 명령형 즉시 설치 (guix install · 대안/스크린샷 참조) - 한글 입력기(fcitx5-hangul) 자동 설치
 # 실행: curl -sL https://raw.githubusercontent.com/stream9k/korean_input/main/scripts/guix/guix-desktop.sh | sudo bash
 
 set -euo pipefail
@@ -41,10 +41,10 @@ detect_os_pretty() {
     (
       # shellcheck disable=SC1091
       . /etc/os-release
-      echo "${PRETTY_NAME:-${NAME:-Unknown Linux}}"
+      echo "${PRETTY_NAME:-${NAME:-Guix System}}"
     )
   else
-    echo "Unknown Linux"
+    echo "Guix System"
   fi
 }
 
@@ -69,15 +69,28 @@ run_as_user_sh() {
 run_user_gsettings() {
   local _u="$1" _uid="$2" _home="$3"
   shift 3
-  command -v gsettings >/dev/null 2>&1 || return 1
+  local _gs=""
+  if [[ -x "$_home/.guix-profile/bin/gsettings" ]]; then
+    _gs="$_home/.guix-profile/bin/gsettings"
+  elif command -v gsettings >/dev/null 2>&1; then
+    _gs="gsettings"
+  else
+    return 1
+  fi
   local -a _envs=("HOME=${_home:-/tmp}" "USER=$_u" "LOGNAME=$_u")
   if [[ -n "$_uid" && -d "/run/user/$_uid" ]]; then
     _envs+=("XDG_RUNTIME_DIR=/run/user/$_uid")
     [[ -S "/run/user/$_uid/bus" ]] && _envs+=("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$_uid/bus")
   fi
-  local -a _cmd=(gsettings "$@")
+  if [[ -d "$_home/.guix-profile/share" ]]; then
+    _envs+=("XDG_DATA_DIRS=$_home/.guix-profile/share:/run/current-system/profile/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}")
+  fi
+  if [[ -d "$_home/.guix-profile/lib/gio/modules" ]]; then
+    _envs+=("GIO_EXTRA_MODULES=$_home/.guix-profile/lib/gio/modules:/run/current-system/profile/lib/gio/modules")
+  fi
+  local -a _cmd=("$_gs" "$@")
   if [[ -z "$_uid" || ! -S "/run/user/$_uid/bus" ]] && [[ "${1:-}" == "set" || "${1:-}" == "reset" ]] && command -v dbus-run-session >/dev/null 2>&1; then
-    _cmd=(dbus-run-session -- gsettings "$@")
+    _cmd=(dbus-run-session -- "$_gs" "$@")
   fi
   if command -v runuser >/dev/null 2>&1; then
     runuser -u "$_u" -- env "${_envs[@]}" "${_cmd[@]}" </dev/null
@@ -114,19 +127,10 @@ proc_kill() {
 }
 
 detect_desktop() {
-  local _u="$1" _uid _d _ds="" _env_out _sid _wm
+  local _u="$1" _uid _d _ds="" _sid _wm
   _d="${XDG_CURRENT_DESKTOP:-}"
   [[ -n "$_d" ]] && { echo "$_d"; return; }
   _uid=$(id -u "$_u" 2>/dev/null || echo "")
-  if [[ -n "$_uid" && -S "/run/user/$_uid/bus" ]] && command -v systemctl >/dev/null 2>&1; then
-    _env_out=$(run_as_user_sh "$_u" 'systemctl --user show-environment 2>/dev/null' || true)
-    _d=$(printf '%s\n' "$_env_out" | sed -n 's/^XDG_CURRENT_DESKTOP=//p' | head -n 1 || true)
-    [[ -n "$_d" ]] && { echo "$_d"; return; }
-    _ds=$(printf '%s\n' "$_env_out" | sed -n 's/^DESKTOP_SESSION=//p' | head -n 1 || true)
-    if [[ -n "$_ds" && ! "$_ds" =~ ^(lightdm-xsession|default|xinitrc|xsession)$ ]]; then
-      echo "$_ds"; return
-    fi
-  fi
   if command -v loginctl >/dev/null 2>&1; then
     for _sid in $(loginctl list-sessions --no-legend 2>/dev/null | awk -v u="$_u" '$3==u {print $1}' || true); do
       _d=$(loginctl show-session "$_sid" -p Desktop --value 2>/dev/null || true)
@@ -142,9 +146,10 @@ detect_desktop() {
       fi
     done
   fi
-  [[ -n "$_ds" ]] && { echo "$_ds"; return; }
-  _d=$(run_as_user_sh "$_u" 'printf "%s\n" "${DESKTOP_SESSION:-}"' 2>/dev/null | head -n 1 || true)
-  [[ -n "$_d" ]] && { echo "$_d"; return; }
+  _ds=$(run_as_user_sh "$_u" 'printf "%s\n" "${DESKTOP_SESSION:-}"' 2>/dev/null | head -n 1 || true)
+  if [[ -n "$_ds" && ! "$_ds" =~ ^(lightdm-xsession|default|xinitrc|xsession)$ ]]; then
+    echo "$_ds"; return
+  fi
   echo "unknown"
 }
 
@@ -233,11 +238,11 @@ append_conflict_ime_warn() {
   local _desktop="${4:-}"
   local _w=""
   if has_conflicting_ime "$_target_ime" "$_existing_ime"; then
-    _w=" ⚠️  참고: 기존 입력기(${_existing_ime})가 감지되었습니다. 기존 입력기가 새 입력기와 충돌할 수 있으므로 기존 입력기 설정(자동시작·서비스·환경변수)을 자동으로 비활성화하겠습니다."
+    _w=" ⚠️  참고: 기존 입력기(${_existing_ime})가 감지되었습니다. 기존 입력기가 새 입력기와 충돌할 수 있으므로 기존 입력기 설정(자동시작·환경변수)을 자동으로 비활성화하겠습니다."
     if [[ "$_target_ime" != "ibus" && "${_desktop,,}" == *"gnome"* && "$_existing_ime" == *"ibus-daemon"* ]]; then
       _w="${_w}\n ℹ️  GNOME 안내: ibus-daemon 자체는 GNOME Shell 기본 기능(이모지·화상키보드·Wayland 입력) 유지를 위해 종료·차단하지 않으며, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화합니다."
       if [[ "$_target_ime" == "fcitx5" ]]; then
-        _w="${_w}\n 💡 GNOME 경량 대안: 기본 내장 ibus-daemon을 그대로 활용해 Qt 의존성 없이 가볍게 설치하려면 웹 생성기의 'ibus-hangul' 스크립트 또는 'install.sh --ibus'를 사용할 수 있습니다."
+        _w="${_w}\n 💡 GNOME 경량 대안: 기본 내장 ibus-daemon을 그대로 활용해 Qt 의존성 없이 가볍게 설치하려면 'install.sh --ibus'를 사용할 수 있습니다."
       fi
     fi
   fi
@@ -250,7 +255,7 @@ append_conflict_ime_warn() {
   fi
 }
 
-disable_conflicting_imes() {
+disable_conflicting_imes_guix() {
   local _target_ime="$1"
   local _user="$2"
   local _home="$3"
@@ -259,97 +264,33 @@ disable_conflicting_imes() {
   local _gid
   _gid=$(id -g "$_user" 2>/dev/null || echo "$_uid")
   local _changed=false
-  local _autostart_changed=false
   local _is_gnome=false
   [[ "${_desktop,,}" == *"gnome"* ]] && _is_gnome=true
 
   local _autostart_dir="$_home/.config/autostart"
   local _autostart_disabled_dir="$_home/.config/autostart-disabled"
-  local _env_dir="$_home/.config/environment.d"
-  local _env_disabled_dir="$_home/.config/environment.d-disabled"
-  local _target_desktops=() _svcs=() _procs=() _desktops=() _env_confs=()
-  local _im_re="" _kwin_re="" _cmd_re=""
-
-  case "$_target_ime" in
-    fcitx5)
-      _target_desktops=(org.fcitx.Fcitx5.desktop fcitx5-wayland-launcher.desktop fcitx5.desktop fcitx5-autostart.desktop)
-      _svcs=(ibus kime kime-daemon fcitx)
-      _procs=(fcitx kime kime-daemon kime-indicator kime-wayland kime-xim)
-      [[ "$_is_gnome" != "true" ]] && _procs+=(ibus-daemon)
-      _desktops=(ibus.desktop ibus-daemon.desktop kime.desktop fcitx.desktop fcitx-autostart.desktop)
-      [[ "$_is_gnome" != "true" ]] && _desktops+=(ibus-autostart.desktop)
-      _env_confs=(ibus.conf kime.conf fcitx.conf)
-      _im_re="(ibus|kime)"
-      _kwin_re="(ibus|kime)"
-      _cmd_re="(kime|kime-daemon|kime-wayland|kime-xim|kime-xdg-autostart|fcitx)"
-      [[ "$_is_gnome" != "true" ]] && _cmd_re="(ibus-daemon|kime|kime-daemon|kime-wayland|kime-xim|kime-xdg-autostart|fcitx)"
-      ;;
-    ibus)
-      _target_desktops=(ibus.desktop ibus-daemon.desktop ibus-autostart.desktop org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop)
-      _svcs=(fcitx5 fcitx kime kime-daemon)
-      _procs=(fcitx5 fcitx5-wayland-launcher fcitx kime kime-daemon kime-indicator kime-wayland kime-xim)
-      _desktops=(fcitx5.desktop org.fcitx.Fcitx5.desktop fcitx5-wayland-launcher.desktop fcitx5-autostart.desktop fcitx.desktop fcitx-autostart.desktop kime.desktop)
-      _env_confs=(fcitx5.conf fcitx.conf kime.conf)
-      _im_re="(fcitx5|fcitx|kime)"
-      _kwin_re="(fcitx|kime)"
-      _cmd_re="(fcitx5|fcitx5-wayland-launcher|fcitx|kime|kime-daemon|kime-wayland|kime-xim|kime-xdg-autostart)"
-      ;;
-    kime)
-      _target_desktops=(kime.desktop)
-      _svcs=(fcitx5 fcitx ibus)
-      _procs=(fcitx5 fcitx5-wayland-launcher fcitx)
-      [[ "$_is_gnome" != "true" ]] && _procs+=(ibus-daemon)
-      _desktops=(fcitx5.desktop org.fcitx.Fcitx5.desktop fcitx5-wayland-launcher.desktop fcitx5-autostart.desktop fcitx.desktop fcitx-autostart.desktop ibus.desktop ibus-daemon.desktop)
-      [[ "$_is_gnome" != "true" ]] && _desktops+=(ibus-autostart.desktop)
-      _env_confs=(fcitx5.conf fcitx.conf ibus.conf)
-      _im_re="(fcitx5|fcitx|ibus)"
-      _kwin_re="(fcitx|ibus)"
-      _cmd_re="(fcitx5|fcitx5-wayland-launcher|fcitx)"
-      [[ "$_is_gnome" != "true" ]] && _cmd_re="(ibus-daemon|fcitx5|fcitx5-wayland-launcher|fcitx)"
-      ;;
-    *)
-      return 0
-      ;;
-  esac
+  local _target_desktops=(org.fcitx.Fcitx5.desktop fcitx5-wayland-launcher.desktop fcitx5.desktop fcitx5-autostart.desktop)
+  local _procs=(fcitx kime kime-daemon kime-indicator kime-wayland kime-xim)
+  [[ "$_is_gnome" != "true" ]] && _procs+=(ibus-daemon)
+  local _desktops=(ibus.desktop ibus-daemon.desktop kime.desktop fcitx.desktop fcitx-autostart.desktop)
+  [[ "$_is_gnome" != "true" ]] && _desktops+=(ibus-autostart.desktop)
+  local _im_re="(ibus|kime)"
+  local _kwin_re="(ibus|kime)"
+  local _cmd_re="(kime|kime-daemon|kime-wayland|kime-xim|kime-xdg-autostart|fcitx)"
+  [[ "$_is_gnome" != "true" ]] && _cmd_re="(ibus-daemon|kime|kime-daemon|kime-wayland|kime-xim|kime-xdg-autostart|fcitx)"
 
   local _td
   for _td in "${_target_desktops[@]}"; do
     if [[ -f "$_autostart_dir/$_td" ]] && grep -q '^Hidden=true$' "$_autostart_dir/$_td" 2>/dev/null; then
       rm -f "$_autostart_dir/$_td"
-      _autostart_changed=true
     fi
     if [[ -f "$_autostart_dir/${_td}.disabled" ]]; then
       mkdir -p "$_autostart_disabled_dir"
       mv -f "$_autostart_dir/${_td}.disabled" "$_autostart_disabled_dir/$_td"
       chown "$_uid:$_gid" "$_autostart_disabled_dir" "$_autostart_disabled_dir/$_td" 2>/dev/null || true
-      _autostart_changed=true
       _changed=true
     fi
   done
-
-  local _svc
-  if command -v systemctl >/dev/null 2>&1; then
-    if [[ -S "/run/user/$_uid/bus" ]] && command -v sudo >/dev/null 2>&1; then
-      local _bus="unix:path=/run/user/$_uid/bus"
-      for _svc in "${_svcs[@]}"; do
-        if sudo -u "$_user" XDG_RUNTIME_DIR="/run/user/$_uid" DBUS_SESSION_BUS_ADDRESS="$_bus" \
-             systemctl --user is-enabled "$_svc" >/dev/null 2>&1 || \
-           sudo -u "$_user" XDG_RUNTIME_DIR="/run/user/$_uid" DBUS_SESSION_BUS_ADDRESS="$_bus" \
-             systemctl --user is-active "$_svc" >/dev/null 2>&1; then
-          sudo -u "$_user" XDG_RUNTIME_DIR="/run/user/$_uid" DBUS_SESSION_BUS_ADDRESS="$_bus" \
-            systemctl --user disable --now "$_svc" 2>/dev/null || true
-          _changed=true
-        fi
-      done
-    else
-      for _svc in "${_svcs[@]}"; do
-        if run_as_user_sh "$_user" "systemctl --user is-enabled $_svc >/dev/null 2>&1" 2>/dev/null; then
-          run_as_user_sh "$_user" "systemctl --user disable $_svc 2>/dev/null || true" || true
-          _changed=true
-        fi
-      done
-    fi
-  fi
 
   local _p
   for _p in "${_procs[@]}"; do
@@ -365,158 +306,81 @@ disable_conflicting_imes() {
       mkdir -p "$_autostart_disabled_dir"
       mv -f "$_autostart_dir/${_desk}.disabled" "$_autostart_disabled_dir/$_desk"
       chown "$_uid:$_gid" "$_autostart_disabled_dir" "$_autostart_disabled_dir/$_desk" 2>/dev/null || true
-      _autostart_changed=true
       _changed=true
-    fi
-    if [[ -f "/etc/xdg/autostart/$_desk" ]]; then
-      if [[ ! -f "$_autostart_dir/$_desk" ]] || ! grep -q '^Hidden=true$' "$_autostart_dir/$_desk" 2>/dev/null; then
-        mkdir -p "$_autostart_dir"
-        cat > "$_autostart_dir/$_desk" <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=Disabled IME
-Hidden=true
-X-GNOME-Autostart-enabled=false
-EOF
-        chown "$_uid:$_gid" "$_autostart_dir" "$_autostart_dir/$_desk" 2>/dev/null || true
-        _autostart_changed=true
-        _changed=true
-      fi
     elif [[ -f "$_autostart_dir/$_desk" ]]; then
       mkdir -p "$_autostart_disabled_dir"
       mv -f "$_autostart_dir/$_desk" "$_autostart_disabled_dir/$_desk"
       chown "$_uid:$_gid" "$_autostart_disabled_dir" "$_autostart_disabled_dir/$_desk" 2>/dev/null || true
-      _autostart_changed=true
       _changed=true
     fi
   done
-  if [[ "$_autostart_changed" == "true" ]] && command -v systemctl >/dev/null 2>&1 && [[ -S "/run/user/$_uid/bus" ]]; then
-    run_as_user_sh "$_user" 'systemctl --user daemon-reload 2>/dev/null || true' || true
-  fi
-
-  local _econf
-  for _econf in "${_env_confs[@]}"; do
-    if [[ -f "$_env_dir/${_econf}.disabled" ]]; then
-      mkdir -p "$_env_disabled_dir"
-      mv -f "$_env_dir/${_econf}.disabled" "$_env_disabled_dir/$_econf"
-      chown "$_uid:$_gid" "$_env_disabled_dir" "$_env_disabled_dir/$_econf" 2>/dev/null || true
-      _changed=true
-    fi
-    if [[ -f "$_env_dir/$_econf" ]]; then
-      mkdir -p "$_env_disabled_dir"
-      mv -f "$_env_dir/$_econf" "$_env_disabled_dir/$_econf"
-      chown "$_uid:$_gid" "$_env_disabled_dir" "$_env_disabled_dir/$_econf" 2>/dev/null || true
-      _changed=true
-    fi
-  done
-
-  if [[ -f "$_home/.xim" ]] && grep -q '^# korean_input: managed xim' "$_home/.xim" 2>/dev/null && \
-     ! grep -qE "^# korean_input: managed xim \(${_target_ime}\)$" "$_home/.xim" 2>/dev/null; then
-    rm -f "$_home/.xim"
-    _changed=true
-  fi
 
   local _env_line_re="^[[:space:]]*(export[[:space:]]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=['\"]?${_im_re}['\"]?|INPUT_METHOD=['\"]?${_im_re}['\"]?|QT_IM_MODULES=('[^']*${_im_re}[^']*'|\"[^\"]*${_im_re}[^\"]*\"|[^[:space:]'\";]*${_im_re}[^[:space:]'\";]*)|XMODIFIERS=['\"]?@im=${_im_re}['\"]?)[[:space:]]*(#.*)?$"
-  local _etc_env_line_re="^[[:space:]]*(export[[:space:]]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=['\"]?${_im_re}['\"]?|INPUT_METHOD=['\"]?${_im_re}['\"]?|QT_IM_MODULES=('[^']*${_im_re}[^']*'|\"[^\"]*${_im_re}[^\"]*\"|[^[:space:]'\"]*${_im_re}[^[:space:]'\"]*)|XMODIFIERS=['\"]?@im=${_im_re}['\"]?)[[:space:]]*(#.*)?$"
   local _cmd_line_re="^[[:space:]]*((/usr(/local)?/bin/)?${_cmd_re})([[:space:]]+(-[A-Za-z0-9_=-]+|>/dev/null|2>/dev/null|2>&1|&>/dev/null))*([[:space:]]*&)?[[:space:]]*(#.*)?$"
   local _ef
-  for _ef in /etc/environment "$_home/.xsessionrc" "$_home/.xprofile" "$_home/.bash_profile" "$_home/.zprofile" "$_home/.profile" "$_home/.xim" "$_home/.config/openbox/autostart" "$_home/.desktop-session/startup" "$_home/.icewm/startup" "$_home/.fluxbox/startup"; do
-    if [[ -f "$_ef" && -w "$_ef" ]]; then
-      if [[ "$_ef" == "/etc/environment" ]]; then
-        if grep -qE "$_etc_env_line_re" "$_ef" 2>/dev/null; then
-          grep -Ev "$_etc_env_line_re" "$_ef" > "${_ef}.tmp" || true
+  for _ef in "$_home/.bash_profile" "$_home/.profile" "$_home/.xprofile" "$_home/.zprofile"; do
+    if [[ -f "$_ef" && -w "$_ef" ]] && { grep -qE "$_env_line_re" "$_ef" 2>/dev/null || grep -qE "$_cmd_line_re" "$_ef" 2>/dev/null; }; then
+      local _chk_sh="sh" _orig_valid=false
+      if [[ "$_ef" == */.bash_profile ]] && command -v bash >/dev/null 2>&1; then
+        _chk_sh="bash"
+      elif [[ "$_ef" == */.zprofile ]] && command -v zsh >/dev/null 2>&1; then
+        _chk_sh="zsh"
+      fi
+      "$_chk_sh" -n "$_ef" >/dev/null 2>&1 && _orig_valid=true
+      if awk -v im_re="$_im_re" -v cmd_re="$_cmd_re" '
+        BEGIN {
+          env_re = "^[ \t]*(export[ \t]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=[\047\"]?" im_re "[\047\"]?|INPUT_METHOD=[\047\"]?" im_re "[\047\"]?|QT_IM_MODULES=(\047[^\047]*" im_re "[^\047]*\047|\"[^\"]*" im_re "[^\"]*\"|[^ \t\047\";]*" im_re "[^ \t\047\";]*)|XMODIFIERS=[\047\"]?@im=" im_re "[\047\"]?)[ \t]*(#.*)?$"
+          cmd_re_full = "^[ \t]*((/usr(/local)?/bin/)?" cmd_re ")([ \t]+(-[A-Za-z0-9_=-]+|>/dev/null|2>/dev/null|2>&1|&>/dev/null))*([ \t]*&)?[ \t]*(#.*)?$"
+          mark = "^[ \t]*:[ \t]*#[ \t]*korean_input: disabled conflicting IME([ \t]+env)?[ \t]*$"
+          prev = 0
+        }
+        ($0 ~ env_re) || ($0 ~ cmd_re_full) {
+          if (!prev) {
+            match($0, /^[ \t]*/)
+            print substr($0, 1, RLENGTH) ": # korean_input: disabled conflicting IME"
+            prev = 1
+          }
+          next
+        }
+        $0 ~ mark {
+          if (!prev) { print; prev = 1 }
+          next
+        }
+        { prev = 0; print }
+      ' "$_ef" > "${_ef}.tmp"; then
+        if [[ "$_orig_valid" == "true" ]] && ! "$_chk_sh" -n "${_ef}.tmp" >/dev/null 2>&1; then
+          rm -f "${_ef}.tmp"
+          warn "셸 구문 검증 실패로 $_ef 자동 수정을 건너뜁니다 (수동 확인 필요)"
+        else
           cat "${_ef}.tmp" > "$_ef"
           rm -f "${_ef}.tmp"
+          chown "$_uid:$_gid" "$_ef" 2>/dev/null || true
           _changed=true
         fi
-      elif grep -qE "$_env_line_re" "$_ef" 2>/dev/null || grep -qE "$_cmd_line_re" "$_ef" 2>/dev/null; then
-        local _chk_sh="sh" _orig_valid=false
-        if [[ "$_ef" == */.bash_profile ]] && command -v bash >/dev/null 2>&1; then
-          _chk_sh="bash"
-        elif [[ "$_ef" == */.zprofile ]] && command -v zsh >/dev/null 2>&1; then
-          _chk_sh="zsh"
-        fi
-        "$_chk_sh" -n "$_ef" >/dev/null 2>&1 && _orig_valid=true
-        if awk -v im_re="$_im_re" -v cmd_re="$_cmd_re" '
-          BEGIN {
-            env_re = "^[ \t]*(export[ \t]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=[\047\"]?" im_re "[\047\"]?|INPUT_METHOD=[\047\"]?" im_re "[\047\"]?|QT_IM_MODULES=(\047[^\047]*" im_re "[^\047]*\047|\"[^\"]*" im_re "[^\"]*\"|[^ \t\047\";]*" im_re "[^ \t\047\";]*)|XMODIFIERS=[\047\"]?@im=" im_re "[\047\"]?)[ \t]*(#.*)?$"
-            cmd_re_full = "^[ \t]*((/usr(/local)?/bin/)?" cmd_re ")([ \t]+(-[A-Za-z0-9_=-]+|>/dev/null|2>/dev/null|2>&1|&>/dev/null))*([ \t]*&)?[ \t]*(#.*)?$"
-            mark = "^[ \t]*:[ \t]*#[ \t]*korean_input: disabled conflicting IME([ \t]+env)?[ \t]*$"
-            prev = 0
-          }
-          ($0 ~ env_re) || ($0 ~ cmd_re_full) {
-            if (!prev) {
-              match($0, /^[ \t]*/)
-              print substr($0, 1, RLENGTH) ": # korean_input: disabled conflicting IME"
-              prev = 1
-            }
-            next
-          }
-          $0 ~ mark {
-            if (!prev) { print; prev = 1 }
-            next
-          }
-          { prev = 0; print }
-        ' "$_ef" > "${_ef}.tmp"; then
-          if [[ "$_orig_valid" == "true" ]] && ! "$_chk_sh" -n "${_ef}.tmp" >/dev/null 2>&1; then
-            rm -f "${_ef}.tmp"
-            warn "셸 구문 검증 실패로 $_ef 자동 수정을 건너뜁니다 (수동 확인 필요)"
-          else
-            cat "${_ef}.tmp" > "$_ef"
-            rm -f "${_ef}.tmp"
-            chown "$_uid:$_gid" "$_ef" 2>/dev/null || true
-            _changed=true
-          fi
-        else
-          rm -f "${_ef}.tmp"
-        fi
+      else
+        rm -f "${_ef}.tmp"
       fi
     fi
   done
 
   local _kwinrc="$_home/.config/kwinrc"
   if [[ -f "$_kwinrc" ]] && grep -qE '^InputMethod(\[\$e\])?=.*'"${_kwin_re}" "$_kwinrc" 2>/dev/null; then
-    if command -v kwriteconfig6 >/dev/null 2>&1; then
-      kwriteconfig6 --file "$_kwinrc" --group Wayland --key InputMethod --delete 2>/dev/null || true
-    elif command -v kwriteconfig5 >/dev/null 2>&1; then
-      kwriteconfig5 --file "$_kwinrc" --group Wayland --key InputMethod --delete 2>/dev/null || true
-    else
-      awk '
-        BEGIN { in_wayland=0 }
-        /^\[Wayland\]$/ { in_wayland=1; print; next }
-        /^\[/ { in_wayland=0; print; next }
-        in_wayland && /^InputMethod(\[\$e\])?=/ { next }
-        { print }
-      ' "$_kwinrc" > "${_kwinrc}.tmp" && cat "${_kwinrc}.tmp" > "$_kwinrc" && rm -f "${_kwinrc}.tmp"
-    fi
+    awk '
+      BEGIN { in_wayland=0 }
+      /^\[Wayland\]$/ { in_wayland=1; print; next }
+      /^\[/ { in_wayland=0; print; next }
+      in_wayland && /^InputMethod(\[\$e\])?=/ { next }
+      { print }
+    ' "$_kwinrc" > "${_kwinrc}.tmp" && cat "${_kwinrc}.tmp" > "$_kwinrc" && rm -f "${_kwinrc}.tmp"
     chown "$_uid:$_gid" "$_kwinrc" 2>/dev/null || true
-    if [[ -S "/run/user/$_uid/bus" ]] && command -v sudo >/dev/null 2>&1; then
-      local _qdbus=""
-      if command -v qdbus6 >/dev/null 2>&1; then _qdbus="qdbus6"
-      elif command -v qdbus >/dev/null 2>&1; then _qdbus="qdbus"
-      fi
-      if [[ -n "$_qdbus" ]]; then
-        sudo -u "$_user" XDG_RUNTIME_DIR="/run/user/$_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_uid/bus" \
-          "$_qdbus" org.kde.KWin /KWin reconfigure 2>/dev/null || true
-      fi
-    fi
     _changed=true
   fi
 
-  # ibus D-Bus 자동 활성화(on-demand 실행) 차단 / 복원 (GNOME은 ibus를 직접 사용하므로 제외)
   local _dbus_dir="$_home/.local/share/dbus-1/services"
   local _dbus_svc _dbus_name
-  local _ibus_dbus_svcs=(org.freedesktop.IBus.service org.freedesktop.portal.IBus.service)
-  if [[ "$_target_ime" == "ibus" ]]; then
-    for _dbus_svc in "${_ibus_dbus_svcs[@]}"; do
-      if [[ -f "$_dbus_dir/$_dbus_svc" ]] && grep -q '^# korean_input: disabled' "$_dbus_dir/$_dbus_svc" 2>/dev/null; then
-        rm -f "$_dbus_dir/$_dbus_svc"
-        _changed=true
-      fi
-    done
-  elif [[ "$_is_gnome" != "true" ]]; then
+  if [[ "$_is_gnome" != "true" ]]; then
     mkdir -p "$_dbus_dir"
-    for _dbus_svc in "${_ibus_dbus_svcs[@]}"; do
+    for _dbus_svc in org.freedesktop.IBus.service org.freedesktop.portal.IBus.service; do
       if [[ ! -f "$_dbus_dir/$_dbus_svc" ]]; then
         _dbus_name="${_dbus_svc%.service}"
         cat > "$_dbus_dir/$_dbus_svc" <<EOF
@@ -531,69 +395,67 @@ EOF
     chown -R "$_uid:$_gid" "$_home/.local/share/dbus-1" 2>/dev/null || true
   fi
 
-  # 남아있는 보조 프로세스(ibus 엔진/UI 등) 정리 후, 끝까지 살아있는 충돌 프로세스는 강제 종료
   local _hp
-  if [[ "$_target_ime" != "ibus" ]]; then
-    if [[ "$_is_gnome" != "true" ]]; then
-      for _hp in ibus-engine-hangul ibus-engine-simple ibus-ui-gtk3 ibus-x11 ibus-portal ibus-extension-gtk3 ibus-dconf ibus-memconf; do
-        proc_kill "$_uid" "$_hp"
-      done
-    else
-      if command -v gsettings >/dev/null 2>&1; then
-        local _cur_sources _new_sources
-        _cur_sources=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.desktop.input-sources sources 2>/dev/null || true)
-        if printf '%s\n' "$_cur_sources" | grep -qE "\('ibus',[[:space:]]*'hangul'\)"; then
-          _new_sources=$(printf '%s\n' "$_cur_sources" | sed -E \
-            -e "s/,[[:space:]]*\('ibus',[[:space:]]*'hangul'\)//g" \
-            -e "s/\('ibus',[[:space:]]*'hangul'\)[[:space:]]*,[[:space:]]*//g" \
-            -e "s/\('ibus',[[:space:]]*'hangul'\)//g")
-          printf '%s\n' "$_new_sources" | grep -q "'" || _new_sources="[('xkb', 'us')]"
-          run_user_gsettings "$_user" "$_uid" "$_home" set org.gnome.desktop.input-sources sources "$_new_sources" 2>/dev/null || true
-          _changed=true
-        fi
-
-        local _cur_preload _new_preload
-        _cur_preload=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.freedesktop.ibus.general preload-engines 2>/dev/null || true)
-        if printf '%s\n' "$_cur_preload" | grep -q "'hangul'"; then
-          _new_preload=$(printf '%s\n' "$_cur_preload" | sed -E \
-            -e "s/,[[:space:]]*'hangul'//g" \
-            -e "s/'hangul'[[:space:]]*,[[:space:]]*//g" \
-            -e "s/'hangul'//g")
-          printf '%s\n' "$_new_preload" | grep -q "'" || _new_preload="[]"
-          run_user_gsettings "$_user" "$_uid" "$_home" set org.freedesktop.ibus.general preload-engines "$_new_preload" 2>/dev/null || true
-          _changed=true
-        fi
-
-        local _cur_triggers
-        _cur_triggers=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.freedesktop.ibus.general.hotkey triggers 2>/dev/null || true)
-        if printf '%s\n' "$_cur_triggers" | grep -qE "(Hangul|space)"; then
-          run_user_gsettings "$_user" "$_uid" "$_home" set org.freedesktop.ibus.general.hotkey triggers "[]" 2>/dev/null || true
-          _changed=true
-        fi
-
-        local _cur_gtk_im
-        _cur_gtk_im=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.desktop.interface gtk-im-module 2>/dev/null || true)
-        if [[ "$_cur_gtk_im" == "'ibus'" ]]; then
-          run_user_gsettings "$_user" "$_uid" "$_home" reset org.gnome.desktop.interface gtk-im-module 2>/dev/null || true
-          _changed=true
-        fi
-
-        local _kb_key _cur_kb
-        for _kb_key in switch-input-source switch-input-source-backward; do
-          _cur_kb=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.desktop.wm.keybindings "$_kb_key" 2>/dev/null || true)
-          if [[ -n "$_cur_kb" && "$_cur_kb" != "@as []" && "$_cur_kb" != "[]" ]]; then
-            run_user_gsettings "$_user" "$_uid" "$_home" set org.gnome.desktop.wm.keybindings "$_kb_key" "[]" 2>/dev/null || true
-            _changed=true
-          fi
-        done
-      fi
-
-      if proc_running "$_uid" "ibus-engine-hangul"; then
-        proc_kill "$_uid" "ibus-engine-hangul"
+  if [[ "$_is_gnome" != "true" ]]; then
+    for _hp in ibus-engine-hangul ibus-engine-simple ibus-ui-gtk3 ibus-x11 ibus-portal ibus-extension-gtk3 ibus-dconf ibus-memconf; do
+      proc_kill "$_uid" "$_hp"
+    done
+  else
+    if [[ -x "$_home/.guix-profile/bin/gsettings" ]] || command -v gsettings >/dev/null 2>&1; then
+      local _cur_sources _new_sources
+      _cur_sources=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.desktop.input-sources sources 2>/dev/null || true)
+      if printf '%s\n' "$_cur_sources" | grep -qE "\('ibus',[[:space:]]*'hangul'\)"; then
+        _new_sources=$(printf '%s\n' "$_cur_sources" | sed -E \
+          -e "s/,[[:space:]]*\('ibus',[[:space:]]*'hangul'\)//g" \
+          -e "s/\('ibus',[[:space:]]*'hangul'\)[[:space:]]*,[[:space:]]*//g" \
+          -e "s/\('ibus',[[:space:]]*'hangul'\)//g")
+        printf '%s\n' "$_new_sources" | grep -q "'" || _new_sources="[('xkb', 'us')]"
+        run_user_gsettings "$_user" "$_uid" "$_home" set org.gnome.desktop.input-sources sources "$_new_sources" 2>/dev/null || true
         _changed=true
       fi
+
+      local _cur_preload _new_preload
+      _cur_preload=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.freedesktop.ibus.general preload-engines 2>/dev/null || true)
+      if printf '%s\n' "$_cur_preload" | grep -q "'hangul'"; then
+        _new_preload=$(printf '%s\n' "$_cur_preload" | sed -E \
+          -e "s/,[[:space:]]*'hangul'//g" \
+          -e "s/'hangul'[[:space:]]*,[[:space:]]*//g" \
+          -e "s/'hangul'//g")
+        printf '%s\n' "$_new_preload" | grep -q "'" || _new_preload="[]"
+        run_user_gsettings "$_user" "$_uid" "$_home" set org.freedesktop.ibus.general preload-engines "$_new_preload" 2>/dev/null || true
+        _changed=true
+      fi
+
+      local _cur_triggers
+      _cur_triggers=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.freedesktop.ibus.general.hotkey triggers 2>/dev/null || true)
+      if printf '%s\n' "$_cur_triggers" | grep -qE "(Hangul|space)"; then
+        run_user_gsettings "$_user" "$_uid" "$_home" set org.freedesktop.ibus.general.hotkey triggers "[]" 2>/dev/null || true
+        _changed=true
+      fi
+
+      local _cur_gtk_im
+      _cur_gtk_im=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.desktop.interface gtk-im-module 2>/dev/null || true)
+      if [[ "$_cur_gtk_im" == "'ibus'" ]]; then
+        run_user_gsettings "$_user" "$_uid" "$_home" reset org.gnome.desktop.interface gtk-im-module 2>/dev/null || true
+        _changed=true
+      fi
+
+      local _kb_key _cur_kb
+      for _kb_key in switch-input-source switch-input-source-backward; do
+        _cur_kb=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.desktop.wm.keybindings "$_kb_key" 2>/dev/null || true)
+        if [[ -n "$_cur_kb" && "$_cur_kb" != "@as []" && "$_cur_kb" != "[]" ]]; then
+          run_user_gsettings "$_user" "$_uid" "$_home" set org.gnome.desktop.wm.keybindings "$_kb_key" "[]" 2>/dev/null || true
+          _changed=true
+        fi
+      done
+    fi
+
+    if proc_running "$_uid" "ibus-engine-hangul"; then
+      proc_kill "$_uid" "ibus-engine-hangul"
+      _changed=true
     fi
   fi
+
   sleep 1
   local _survivors=()
   for _hp in "${_procs[@]}"; do
@@ -602,7 +464,7 @@ EOF
       _survivors+=("$_hp")
     fi
   done
-  if [[ "$_target_ime" != "ibus" && "$_is_gnome" == "true" ]] && proc_running "$_uid" "ibus-engine-hangul"; then
+  if [[ "$_is_gnome" == "true" ]] && proc_running "$_uid" "ibus-engine-hangul"; then
     proc_kill "$_uid" "ibus-engine-hangul" "-9"
     _survivors+=("ibus-engine-hangul")
   fi
@@ -611,32 +473,12 @@ EOF
     _changed=true
   fi
 
-  if [[ "$_target_ime" != "ibus" && "$_is_gnome" == "true" ]] && { proc_running "$_uid" "ibus-daemon" || command -v ibus-daemon >/dev/null 2>&1; }; then
+  if [[ "$_is_gnome" == "true" ]] && { proc_running "$_uid" "ibus-daemon" || command -v ibus-daemon >/dev/null 2>&1; }; then
     info "GNOME 환경에서는 셸 안정성을 위해 ibus-daemon은 유지하고, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화했습니다."
   fi
 
   if [[ "$_changed" == "true" ]]; then
     ok "기존 충돌 입력기 설정 자동 비활성화 완료 (대상: $_target_ime)"
-  fi
-}
-
-will_configure_kde() {
-  local _force="$1"
-  local _home="$2"
-  local _desk="$3"
-  if [[ "$_force" == "true" ]] || \
-     [[ "$_desk" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]] || \
-     [[ "${XDG_CURRENT_DESKTOP:-}" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]]; then
-    echo "true"
-  elif [[ -z "$_desk" || "$_desk" == "unknown" ]] && {
-       command -v plasmashell >/dev/null 2>&1 || \
-       command -v kwin_wayland >/dev/null 2>&1 || \
-       command -v kwriteconfig6 >/dev/null 2>&1 || \
-       command -v kwriteconfig5 >/dev/null 2>&1 || \
-       [[ -f "$_home/.config/kwinrc" ]]; }; then
-    echo "true"
-  else
-    echo "false"
   fi
 }
 
@@ -646,276 +488,6 @@ fcitx5_overwrite_note() {
   else
     echo " (신규 생성)"
   fi
-}
-
-is_kde6_wayland() {
-  local _kde_will="$1" _session="$2" _desk="${3:-${DESKTOP:-}}"
-  if [[ -n "$_desk" && "$_desk" != "unknown" ]] && ! [[ "$_desk" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]]; then
-    echo "false"
-    return
-  fi
-  if [[ "$_kde_will" == "true" && "$_session" != "x11" ]] && command -v kwriteconfig6 >/dev/null 2>&1; then
-    echo "true"
-  else
-    echo "false"
-  fi
-}
-
-is_cutefish_wayland() {
-  local _session="$1" _desk="${2:-${DESKTOP:-}}"
-  if [[ "$_session" != "wayland" ]]; then
-    echo "false"
-    return
-  fi
-  if [[ "${_desk,,}" == *"cutefish"* ]] || [[ "${XDG_CURRENT_DESKTOP:-}" =~ [Cc][Uu][Tt][Ee][Ff][Ii][Ss][Hh] ]]; then
-    echo "true"
-  elif [[ -z "$_desk" || "$_desk" == "unknown" ]] && command -v cutefish-compositor >/dev/null 2>&1; then
-    echo "true"
-  else
-    echo "false"
-  fi
-}
-
-configure_cutefish_input_method() {
-  local _target_ime="$1" _home="$2" _uid="$3" _gid="$4" _user="$5"
-  local _session="${6:-${SESSION_TYPE:-}}" _desk="${7:-${DESKTOP:-}}"
-  if [[ "$(is_cutefish_wayland "$_session" "$_desk")" != "true" ]]; then
-    return 0
-  fi
-
-  local _cf_desktop=""
-  case "$_target_ime" in
-    fcitx5)
-      if [[ -f /usr/share/applications/org.fcitx.Fcitx5.desktop ]]; then
-        _cf_desktop="org.fcitx.Fcitx5.desktop"
-      elif [[ -f /usr/share/applications/fcitx5-wayland-launcher.desktop ]]; then
-        _cf_desktop="fcitx5-wayland-launcher.desktop"
-      else
-        _cf_desktop="org.fcitx.Fcitx5.desktop"
-      fi
-      ;;
-    ibus)
-      _cf_desktop="org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop"
-      ;;
-    kime)
-      _cf_desktop="kime.desktop"
-      ;;
-    *)
-      return 0
-      ;;
-  esac
-
-  local _cf_dir="$_home/.config/cutefish"
-  local _cf_conf="$_cf_dir/compositor.conf"
-  mkdir -p "$_cf_dir"
-  if [[ -f "$_cf_conf" ]]; then
-    awk -v im="$_cf_desktop" '
-      BEGIN { in_im=0; found_im=0; updated=0 }
-      /^\[InputMethod\]$/ { in_im=1; found_im=1; print; next }
-      /^\[/ {
-        if (in_im && !updated) { print "inputMethod=" im; updated=1 }
-        in_im=0; print; next
-      }
-      in_im && /^inputMethod=/ {
-        if (!updated) { print "inputMethod=" im; updated=1 }
-        next
-      }
-      { print }
-      END {
-        if (in_im && !updated) { print "inputMethod=" im }
-        else if (!found_im) { print ""; print "[InputMethod]"; print "inputMethod=" im }
-      }
-    ' "$_cf_conf" > "${_cf_conf}.tmp" && mv "${_cf_conf}.tmp" "$_cf_conf"
-  else
-    printf '[InputMethod]\ninputMethod=%s\n' "$_cf_desktop" > "$_cf_conf"
-  fi
-  chown -R "$_uid:$_gid" "$_cf_dir" 2>/dev/null || true
-
-  if [[ -n "$_user" && -S "/run/user/$_uid/bus" ]]; then
-    if command -v busctl >/dev/null 2>&1; then
-      run_as_user_sh "$_user" "busctl --user call org.cutefish.InputMethod1 /org/cutefish/InputMethod1 org.cutefish.InputMethod1 setInputMethod s '$_cf_desktop' >/dev/null 2>&1 || true" || true
-    elif command -v gdbus >/dev/null 2>&1; then
-      run_as_user_sh "$_user" "gdbus call --session --dest org.cutefish.InputMethod1 --object-path /org/cutefish/InputMethod1 --method org.cutefish.InputMethod1.setInputMethod '$_cf_desktop' >/dev/null 2>&1 || true" || true
-    fi
-  fi
-  ok "Cutefish Wayland 컴포지터 입력기 설정 완료 ($_cf_desktop)"
-}
-
-cleanup_cutefish_fcitx5_autostart() {
-  local _user="$1" _home="$2" _uid="$3" _gid="$4"
-  local _adir="$_home/.config/autostart"
-  local _adisabled="$_home/.config/autostart-disabled"
-  if [[ -f "$_adir/fcitx5.desktop" ]]; then
-    mkdir -p "$_adisabled"
-    mv -f "$_adir/fcitx5.desktop" "$_adisabled/fcitx5.desktop"
-    chown "$_uid:$_gid" "$_adisabled" "$_adisabled/fcitx5.desktop" 2>/dev/null || true
-  fi
-  local _sys_desk
-  for _sys_desk in org.fcitx.Fcitx5.desktop fcitx5.desktop fcitx5-autostart.desktop; do
-    if [[ -f "/etc/xdg/autostart/$_sys_desk" ]]; then
-      mkdir -p "$_adir"
-      cat > "$_adir/$_sys_desk" <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=Disabled Duplicate Fcitx5 Autostart
-Hidden=true
-X-GNOME-Autostart-enabled=false
-EOF
-      chown "$_uid:$_gid" "$_adir" "$_adir/$_sys_desk" 2>/dev/null || true
-    fi
-  done
-  if [[ -n "$_user" ]] && command -v systemctl >/dev/null 2>&1; then
-    run_as_user_sh "$_user" 'systemctl --user disable fcitx5 2>/dev/null || true; systemctl --user daemon-reload 2>/dev/null || true' || true
-  fi
-  ok "Cutefish Wayland 감지: cutefish-compositor가 fcitx5를 직접 관리하므로 별도 autostart 등록을 생략하고 중복 자동시작을 정리했습니다"
-  configure_cutefish_input_method "fcitx5" "$_home" "$_uid" "$_gid" "$_user" "${SESSION_TYPE:-wayland}" "${DESKTOP:-Cutefish}"
-}
-
-write_fcitx5_env() {
-  local _kde6_wl="$1" _home="$2" _uid="$3" _gid="$4"
-  local _write_etc="$5" _write_envd="$6" _x11_profile="${7:-}" _allow_pending="${8:-false}" _include_im="${9:-false}"
-  local _cutefish_wl="${10:-}"
-  if [[ -z "$_cutefish_wl" ]]; then
-    _cutefish_wl=$(is_cutefish_wayland "${SESSION_TYPE:-}" "${DESKTOP:-}")
-  fi
-  local _use_kde6_wl="false"
-  if [[ "$_kde6_wl" == "true" ]]; then
-    if [[ "$_allow_pending" == "true" ]] || \
-       [[ -f /usr/share/applications/fcitx5-wayland-launcher.desktop || -f /usr/share/applications/org.fcitx.Fcitx5.desktop ]]; then
-      _use_kde6_wl="true"
-    fi
-  fi
-
-  if [[ "$_use_kde6_wl" == "true" || "$_cutefish_wl" == "true" ]]; then
-    if [[ "$_write_envd" == "true" ]]; then
-      local _env_file="$_home/.config/environment.d/fcitx5.conf"
-      mkdir -p "$(dirname "$_env_file")"
-      if [[ "$_use_kde6_wl" == "true" ]]; then
-        cat > "$_env_file" <<'EOF'
-# KDE Plasma 6 Wayland: use KWin Virtual Keyboard (text-input-v3)
-# Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Plasma 6 Wayland
-QT_IM_MODULES="wayland;fcitx"
-XMODIFIERS=@im=fcitx
-EOF
-      else
-        cat > "$_env_file" <<'EOF'
-# Cutefish Wayland: cutefish-compositor manages fcitx5 natively (zwp_input_method_v2)
-# Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Cutefish Wayland
-XMODIFIERS=@im=fcitx
-EOF
-      fi
-      chown -R "$_uid:$_gid" "$(dirname "$_env_file")"
-    fi
-    if [[ "$_write_etc" == "true" ]]; then
-      local _etc_im_re="^[[:space:]]*((GTK|QT)_IM_MODULE=['\"]?fcitx['\"]?|INPUT_METHOD=['\"]?fcitx5?['\"]?)[[:space:]]*(#.*)?$"
-      local _etc_xm_re="^[[:space:]]*XMODIFIERS=['\"]?@im=fcitx['\"]?"
-      if [[ -f /etc/environment && -w /etc/environment ]]; then
-        if grep -qE "$_etc_im_re" /etc/environment 2>/dev/null; then
-          grep -Ev "$_etc_im_re" /etc/environment > /etc/environment.tmp || true
-          cat /etc/environment.tmp > /etc/environment
-          rm -f /etc/environment.tmp
-        fi
-      fi
-      if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
-        if ! grep -qE "$_etc_xm_re" /etc/environment 2>/dev/null; then
-          if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
-            printf '\n' >> /etc/environment
-          fi
-          cat >> /etc/environment <<'EOF'
-
-# fcitx5 환경변수 (XWayland)
-XMODIFIERS=@im=fcitx
-EOF
-        fi
-      fi
-    fi
-    if [[ -n "$_x11_profile" ]]; then
-      if ! grep -q "GTK_IM_MODULE=fcitx" "$_x11_profile" 2>/dev/null; then
-        cat >> "$_x11_profile" <<'EOF'
-
-# fcitx5 환경변수 (X11 세션 호환)
-export GTK_IM_MODULE=fcitx
-export QT_IM_MODULE=fcitx
-export XMODIFIERS=@im=fcitx
-EOF
-      fi
-      chown "$_uid:$_gid" "$_x11_profile"
-    fi
-  else
-    if [[ "$_write_envd" == "true" ]]; then
-      local _env_file="$_home/.config/environment.d/fcitx5.conf"
-      mkdir -p "$(dirname "$_env_file")"
-      cat > "$_env_file" <<'EOF'
-GTK_IM_MODULE=fcitx
-QT_IM_MODULE=fcitx
-XMODIFIERS=@im=fcitx
-EOF
-      if [[ "$_include_im" == "true" ]]; then
-        echo "INPUT_METHOD=fcitx" >> "$_env_file"
-      fi
-      chown -R "$_uid:$_gid" "$(dirname "$_env_file")"
-    fi
-    if [[ "$_write_etc" == "true" ]] && [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
-      if ! grep -q "GTK_IM_MODULE=fcitx" /etc/environment 2>/dev/null; then
-        if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
-          printf '\n' >> /etc/environment
-        fi
-        cat >> /etc/environment <<'EOF'
-
-# fcitx5 환경변수
-GTK_IM_MODULE=fcitx
-QT_IM_MODULE=fcitx
-XMODIFIERS=@im=fcitx
-EOF
-      fi
-      if [[ "$_include_im" == "true" ]] && ! grep -qE '^[[:space:]]*INPUT_METHOD=['\''"]?fcitx5?['\''"]?[[:space:]]*(#.*)?$' /etc/environment 2>/dev/null; then
-        if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
-          printf '\n' >> /etc/environment
-        fi
-        echo "INPUT_METHOD=fcitx" >> /etc/environment
-      fi
-    fi
-    if [[ -n "$_x11_profile" ]]; then
-      if ! grep -q "GTK_IM_MODULE=fcitx" "$_x11_profile" 2>/dev/null; then
-        if [[ -s "$_x11_profile" ]] && [[ -n "$(tail -c 1 "$_x11_profile" 2>/dev/null | tr -d '\n')" ]]; then
-          printf '\n' >> "$_x11_profile"
-        fi
-        cat >> "$_x11_profile" <<'EOF'
-
-# fcitx5 환경변수
-export GTK_IM_MODULE=fcitx
-export QT_IM_MODULE=fcitx
-export XMODIFIERS=@im=fcitx
-EOF
-        if [[ "$_include_im" == "true" ]] && ! grep -qE '^[[:space:]]*(export[[:space:]]+)?INPUT_METHOD=['\''"]?fcitx5?['\''"]?[[:space:]]*(#.*)?$' "$_x11_profile" 2>/dev/null; then
-          echo "export INPUT_METHOD=fcitx" >> "$_x11_profile"
-        fi
-      elif [[ "$_include_im" == "true" ]] && ! grep -qE '^[[:space:]]*(export[[:space:]]+)?INPUT_METHOD=['\''"]?fcitx5?['\''"]?[[:space:]]*(#.*)?$' "$_x11_profile" 2>/dev/null; then
-        if [[ -s "$_x11_profile" ]] && [[ -n "$(tail -c 1 "$_x11_profile" 2>/dev/null | tr -d '\n')" ]]; then
-          printf '\n' >> "$_x11_profile"
-        fi
-        echo "export INPUT_METHOD=fcitx" >> "$_x11_profile"
-      fi
-      chown "$_uid:$_gid" "$_x11_profile"
-    fi
-  fi
-}
-
-append_kde_cfg_line() {
-  local _kde_will="$1"
-  local _home="$2"
-  local _cfg="$3"
-  local _kde6_wl="${4:-false}"
-  local _out="$_cfg"
-  if [[ "$_kde_will" == "true" ]]; then
-    _out=$(printf '%s\n   - KDE Plasma 가상 키보드 설정: %s/.config/kwinrc ([Wayland] InputMethod)' "$_out" "$_home")
-  fi
-  if [[ "$_kde6_wl" == "true" ]]; then
-    _out=$(printf '%s\n   - KDE Plasma 6 Wayland 안전 환경변수: %s/.config/environment.d/fcitx5.conf (QT_IM_MODULES="wayland;fcitx", XMODIFIERS=@im=fcitx)' "$_out" "$_home")
-  elif [[ "$(is_cutefish_wayland "${SESSION_TYPE:-}" "${DESKTOP:-}")" == "true" ]]; then
-    _out=$(printf '%s\n   - Cutefish Wayland 안전 모드: cutefish-compositor가 fcitx5를 직접 관리하므로 별도 autostart/im-config 중복 실행 방지 및 XMODIFIERS=@im=fcitx만 적용' "$_out")
-  fi
-  printf '%s' "$_out"
 }
 
 append_fcitx5_overwrite_warn() {
@@ -1122,16 +694,20 @@ main() {
   _ow_note=$(fcitx5_overwrite_note "$TARGET_HOME")
 
   local _pkg_summary="   - su - $USER: (fcitx5-hangul 미존재 시 guix pull 후) guix install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk"
-  local _cfg_summary="   - ~/.bash_profile (또는 ~/.profile) GUIX_PROFILE 및 환경변수 추가\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop"
+  local _cfg_summary="   - ~/.bash_profile 및 ~/.profile GUIX_PROFILE/etc/profile 소싱·세션별(GNOME·KDE Wayland / Sway / X11 DE·WM) 동적 환경변수·자동실행 추가\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note, Sway/KDE Plasma Wayland 자동 설정\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop"
   local _extra_warn=" ⚠️  참고: 현재 Guix 채널에 fcitx5-hangul이 없으면 'guix pull'을 먼저 자동 실행합니다 (수 분 소요)."
   _extra_warn=$(append_fcitx5_overwrite_warn "$TARGET_HOME" "$_extra_warn")
   _extra_warn=$(append_conflict_ime_warn "fcitx5" "$EXISTING_IME" "$_extra_warn" "$DESKTOP")
 
-  confirm_before_changes     "Guix System (스크린샷 참조) Guix System Desktop (스크린샷 참조)"     "$OS_NAME" "$USER" "$TARGET_UID" "$TARGET_HOME"     "$DESKTOP" "$SESSION_TYPE" "$EXISTING_IME"     "$_pkg_summary" "$_cfg_summary" "$_extra_warn"
+  confirm_before_changes \
+    "Guix System (스크린샷 참조) 명령형 즉시 설치 (guix install · 대안/스크린샷 참조)" \
+    "$OS_NAME" "$USER" "$TARGET_UID" "$TARGET_HOME" \
+    "$DESKTOP" "$SESSION_TYPE" "$EXISTING_IME" \
+    "$_pkg_summary" "$_cfg_summary" "$_extra_warn"
 
   mkdir -p "$(dirname "$LOG_FILE")"
   LOG_ENABLED=true
-  log "=== Guix System (스크린샷 참조) Guix System Desktop (스크린샷 참조) 한글 입력기 설치 (v$SCRIPT_VERSION) ==="
+  log "=== Guix System (스크린샷 참조) 명령형 즉시 설치 (guix install · 대안/스크린샷 참조) 한글 입력기 설치 (v$SCRIPT_VERSION) ==="
   info "감지된 OS: $OS_NAME"
   info "사용자: $USER (UID=$TARGET_UID, HOME=$TARGET_HOME)"
   info "데스크톱/세션: $DESKTOP / $SESSION_TYPE | 기존 입력기: $EXISTING_IME"
@@ -1154,39 +730,139 @@ main() {
   log "[1/4] fcitx5 패키지 설치 (guix install)..."
   su -s /bin/sh - "$USER" -c "${_guix_env_prefix}${_guix_find}\"\$GUIX_BIN\" install fcitx5 fcitx5-hangul fcitx5-gtk fcitx5-qt fcitx5-configtool font-google-noto-sans-cjk"
   ok "패키지 설치 완료"
-  disable_conflicting_imes "fcitx5" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
+  disable_conflicting_imes_guix "fcitx5" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
 
-  # 2. 환경변수 설정 (~/.bash_profile)
-  log "[2/4] 환경변수 설정..."
-  local PROFILE_FILE="$TARGET_HOME/.bash_profile"
-  [[ -f "$TARGET_HOME/.profile" && ! -f "$PROFILE_FILE" ]] && PROFILE_FILE="$TARGET_HOME/.profile"
-  grep -q "GTK_IM_MODULE=fcitx" "$PROFILE_FILE" 2>/dev/null || cat >> "$PROFILE_FILE" <<'EOF'
+  # 2. 환경변수 및 다중 DE/WM 세션 설정 (~/.bash_profile, ~/.profile, Sway, KDE Wayland)
+  log "[2/4] 환경변수 및 세션 설정..."
+  local _prof
+  for _prof in "$TARGET_HOME/.bash_profile" "$TARGET_HOME/.profile"; do
+    if [[ -f "$_prof" ]]; then
+      awk '
+        /^# >>> korean_input guix-env >>>$/ { in_blk=1; next }
+        /^# <<< korean_input guix-env <<</ { in_blk=0; next }
+        in_blk { next }
+        $0 == "# Guix user profile" || $0 == "# fcitx5 환경변수 (Guix)" || $0 == "# fcitx environment variables" { next }
+        $0 == "export GUIX_PROFILE=\"$HOME/.guix-profile\"" { next }
+        $0 == "[ -f \"$GUIX_PROFILE/etc/profile\" ] && . \"$GUIX_PROFILE/etc/profile\"" { next }
+        $0 ~ /^export (GTK|QT)_IM_MODULE=(ibus|fcitx)$/ { next }
+        $0 ~ /^export XMODIFIERS=@im=(ibus|fcitx)$/ { next }
+        { print }
+      ' "$_prof" > "${_prof}.tmp" && mv "${_prof}.tmp" "$_prof"
+      if [[ -s "$_prof" ]] && [[ -n "$(tail -c 1 "$_prof" 2>/dev/null | tr -d '\n')" ]]; then
+        printf '\n' >> "$_prof"
+      fi
+    fi
 
-# fcitx5 환경변수 (Guix)
+    cat >> "$_prof" <<'EOF'
+# >>> korean_input guix-env >>>
 export GUIX_PROFILE="$HOME/.guix-profile"
-export GTK_IM_MODULE=fcitx
-export QT_IM_MODULE=fcitx
+[ -f "$GUIX_PROFILE/etc/profile" ] && . "$GUIX_PROFILE/etc/profile"
 export XMODIFIERS=@im=fcitx
+if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  case "${XDG_CURRENT_DESKTOP:-}${DESKTOP_SESSION:-}" in
+    *[Gg][Nn][Oo][Mm][Ee]*|*[Kk][Dd][Ee]*|*[Pp][Ll][Aa][Ss][Mm][Aa]*)
+      export QT_IM_MODULES="wayland;fcitx"
+      unset QT_IM_MODULE GTK_IM_MODULE
+      ;;
+    *)
+      export GTK_IM_MODULE=fcitx
+      export QT_IM_MODULE=fcitx
+      export QT_IM_MODULES="wayland;fcitx"
+      ;;
+  esac
+else
+  export GTK_IM_MODULE=fcitx
+  export QT_IM_MODULE=fcitx
+fi
+if [ -n "${DISPLAY:-}" ] && [ "${XDG_SESSION_TYPE:-}" != "wayland" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  case "${XDG_CURRENT_DESKTOP:-}${DESKTOP_SESSION:-}" in
+    *[Gg][Nn][Oo][Mm][Ee]*) ;;
+    *)
+      if command -v fcitx5 >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x fcitx5 >/dev/null 2>&1; then
+        fcitx5 -d >/dev/null 2>&1 &
+      fi
+      ;;
+  esac
+fi
+# <<< korean_input guix-env <<<
 EOF
-  chown "$TARGET_UID:$TARGET_GID" "$PROFILE_FILE"
-  ok "환경변수 설정 완료"
+    chown "$TARGET_UID:$TARGET_GID" "$_prof" 2>/dev/null || true
+  done
+
+  if command -v sway >/dev/null 2>&1 || [[ -x /run/current-system/profile/bin/sway || -x "$TARGET_HOME/.guix-profile/bin/sway" || -f "$TARGET_HOME/.config/sway/config" ]]; then
+    local _sway_cfg="$TARGET_HOME/.config/sway/config"
+    local _default_sway_cfg=""
+    if [[ -f /run/current-system/profile/etc/sway/config ]]; then
+      _default_sway_cfg="/run/current-system/profile/etc/sway/config"
+    elif [[ -f /etc/sway/config ]]; then
+      _default_sway_cfg="/etc/sway/config"
+    fi
+    if [[ -f "$_sway_cfg" || -n "$_default_sway_cfg" ]]; then
+      mkdir -p "$TARGET_HOME/.config/sway"
+      [[ ! -f "$_sway_cfg" && -n "$_default_sway_cfg" ]] && cp "$_default_sway_cfg" "$_sway_cfg"
+      if ! grep -qE '^[[:space:]]*exec(_always)?[[:space:]]+.*fcitx5' "$_sway_cfg" 2>/dev/null; then
+        cat >> "$_sway_cfg" <<'EOF'
+
+# Korean input method (fcitx5)
+exec fcitx5 -d
+EOF
+      fi
+      chown -R "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.config/sway" 2>/dev/null || true
+    fi
+  fi
+
+  if command -v kwin_wayland >/dev/null 2>&1 || [[ -x /run/current-system/profile/bin/kwin_wayland || -x /run/current-system/profile/bin/plasmashell || -f "$TARGET_HOME/.config/kwinrc" ]]; then
+    local _kwin_im_desktop="" _cand
+    for _cand in \
+      "$TARGET_HOME/.guix-profile/share/applications/fcitx5-wayland-launcher.desktop" \
+      "$TARGET_HOME/.guix-profile/share/applications/org.fcitx.Fcitx5.desktop" \
+      "/run/current-system/profile/share/applications/fcitx5-wayland-launcher.desktop" \
+      "/run/current-system/profile/share/applications/org.fcitx.Fcitx5.desktop"; do
+      if [[ -f "$_cand" ]]; then
+        _kwin_im_desktop="$_cand"
+        break
+      fi
+    done
+    if [[ -n "$_kwin_im_desktop" ]]; then
+      local _kwinrc="$TARGET_HOME/.config/kwinrc"
+      mkdir -p "$TARGET_HOME/.config"
+      if command -v kwriteconfig6 >/dev/null 2>&1; then
+        kwriteconfig6 --file "$_kwinrc" --group Wayland --key InputMethod "$_kwin_im_desktop" 2>/dev/null || true
+      elif [[ -x /run/current-system/profile/bin/kwriteconfig6 ]]; then
+        /run/current-system/profile/bin/kwriteconfig6 --file "$_kwinrc" --group Wayland --key InputMethod "$_kwin_im_desktop" 2>/dev/null || true
+      elif command -v kwriteconfig5 >/dev/null 2>&1; then
+        kwriteconfig5 --file "$_kwinrc" --group Wayland --key InputMethod "$_kwin_im_desktop" 2>/dev/null || true
+      elif [[ -f "$_kwinrc" ]]; then
+        awk -v im="$_kwin_im_desktop" '
+          BEGIN { in_wayland=0; found_wayland=0; updated=0 }
+          /^\[Wayland\]$/ { in_wayland=1; found_wayland=1; print; next }
+          /^\[/ {
+            if (in_wayland && !updated) { print "InputMethod=" im; updated=1 }
+            in_wayland=0; print; next
+          }
+          in_wayland && /^InputMethod(\[\$e\])?=/ {
+            if (!updated) { print "InputMethod=" im; updated=1 }
+            next
+          }
+          { print }
+          END {
+            if (in_wayland && !updated) { print "InputMethod=" im }
+            else if (!found_wayland) { print ""; print "[Wayland]"; print "InputMethod=" im }
+          }
+        ' "$_kwinrc" > "${_kwinrc}.tmp" && mv "${_kwinrc}.tmp" "$_kwinrc"
+      else
+        printf '[Wayland]\nInputMethod=%s\n' "$_kwin_im_desktop" > "$_kwinrc"
+      fi
+      chown "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.config" "$_kwinrc" 2>/dev/null || true
+    fi
+  fi
+  ok "환경변수 및 세션 설정 완료"
 
   # 3. Fcitx5 설정
   log "[3/4] Fcitx5 프로필·핫키 구성..."
   # 실행 중인 fcitx5가 종료 시 기존 프로필로 덮어쓰는 현상 방지
-  local _fcitx5_uid _fcitx5_svcs=()
+  local _fcitx5_uid
   _fcitx5_uid=$(id -u "$USER" 2>/dev/null || echo "")
-  if [[ -n "$_fcitx5_uid" && -S "/run/user/$_fcitx5_uid/bus" ]] && command -v systemctl >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then
-    local _svc
-    while IFS= read -r _svc; do
-      if [[ -n "$_svc" ]]; then
-        sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_fcitx5_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_fcitx5_uid/bus" \
-          systemctl --user stop "$_svc" 2>/dev/null || true
-        _fcitx5_svcs+=("$_svc")
-      fi
-    done < <(sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_fcitx5_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_fcitx5_uid/bus" \
-      systemctl --user list-units --type=service --state=running --no-legend '*fcitx5*' 2>/dev/null | awk '{print $1}' || true)
-  fi
   if [[ -n "$_fcitx5_uid" ]] && command -v pkill >/dev/null 2>&1; then
     pkill -u "$_fcitx5_uid" -x fcitx5 2>/dev/null || true
   elif command -v killall >/dev/null 2>&1; then
@@ -1230,13 +906,6 @@ SkipFirst=False
 1=Control+space
 EOF
   chown -R "$TARGET_UID:$TARGET_GID" "$FCITX5_DIR"
-  if [[ ${#_fcitx5_svcs[@]} -gt 0 && -n "$_fcitx5_uid" && -S "/run/user/$_fcitx5_uid/bus" ]]; then
-    local _svc
-    for _svc in "${_fcitx5_svcs[@]}"; do
-      sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$_fcitx5_uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$_fcitx5_uid/bus" \
-        systemctl --user start "$_svc" 2>/dev/null || true
-    done
-  fi
 
   # 4. 자동시작
   log "[4/4] 자동시작 등록..."
@@ -1257,7 +926,7 @@ EOF
   echo
   echo "============================================================"
   echo " 🎉 Guix System 설치 완료! 재로그인 필요"
-  echo " 선언적 설정을 원할 경우 /etc/config.scm 의 %desktop-services / home-environment 에도 추가하세요."
+  echo " ℹ️  선언적 설정(Guix Home / config.scm) 예시: https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
   echo " 📌 로그인 화면(GDM) 한글 폰트: /etc/config.scm 의 (packages ...) 에 (specification->package \"font-google-noto-sans-cjk\") 추가 후 'sudo guix system reconfigure /etc/config.scm' 실행"
   echo " 전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space"
   echo " 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
