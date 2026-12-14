@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.3"
+SCRIPT_VERSION="1.9.4"
 LOG_FILE="/var/log/install-hangul-void-glibc.log"
 
 LOG_ENABLED=false
