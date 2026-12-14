@@ -434,7 +434,7 @@ const DISTRO_DATA = {
     defaultEdition: "workstation"
   },
   guix: {
-    name: "Guix System (스크린샷 참조)",
+    name: "Guix System",
     base: "Independent (GNU 함수형)",
     pkgMgr: "guix",
     imConfig: "home.scm / config.scm (대안: ~/.bash_profile)",
@@ -448,7 +448,7 @@ const DISTRO_DATA = {
         }
       },
       desktop: {
-        label: "명령형 즉시 설치 (guix install · 대안/스크린샷 참조)",
+        label: "명령형 즉시 설치 (guix install · 대안)",
         status: "experimental",
         notice: {
           ko: "⚡ <strong>인스턴트 대안(명령형)</strong>: 선언적 설정이 잘 안 되거나 즉시 테스트할 때 <code>guix install</code>과 <code>~/.bash_profile</code>로 바로 적용합니다(<code>/etc/environment</code> 미수정). 장기 관리는 <strong>Guix 선언적 설정</strong> 에디션을 권장합니다.",

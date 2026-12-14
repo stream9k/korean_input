@@ -3120,669 +3120,6 @@ confirm_before_changes() {
 }
 `;
 
-// Guix System 전용 경량 프리플라이트 (/etc/environment 및 systemd/systemctl 비사용)
-const PREFLIGHT_GUIX_BASH = `
-LOG_ENABLED=false
-AUTO_YES=false
-for _arg in "$@"; do
-  case "$_arg" in
-    -y|--yes) AUTO_YES=true ;;
-  esac
-done
-
-log() {
-  local _line="[$(date '+%F %T')] $*"
-  if [[ "$LOG_ENABLED" == "true" ]]; then
-    echo "$_line" | tee -a "$LOG_FILE"
-  else
-    echo "$_line"
-  fi
-}
-err() {
-  local _line="[$(date '+%F %T')] ❌ $*"
-  if [[ "$LOG_ENABLED" == "true" ]]; then
-    echo "$_line" | tee -a "$LOG_FILE" >&2
-  else
-    echo "$_line" >&2
-  fi
-  exit 1
-}
-warn() { log "⚠️  $*"; }
-ok() { log "✅ $*"; }
-info() { log "ℹ️  $*"; }
-
-detect_os_pretty() {
-  if [[ -f /etc/os-release ]]; then
-    (
-      # shellcheck disable=SC1091
-      . /etc/os-release
-      echo "\${PRETTY_NAME:-\${NAME:-Guix System}}"
-    )
-  else
-    echo "Guix System"
-  fi
-}
-
-run_as_user_sh() {
-  local _u="$1" _cmd="$2" _home _uid _pre=""
-  _home=$(getent passwd "$_u" 2>/dev/null | cut -d: -f6 || awk -F: -v u="$_u" '$1==u {print $6}' /etc/passwd)
-  _uid=$(id -u "$_u" 2>/dev/null || echo "")
-  if command -v runuser >/dev/null 2>&1; then
-    local -a _envs=("HOME=\${_home:-/tmp}" "USER=$_u" "LOGNAME=$_u")
-    if [[ -n "$_uid" && -d "/run/user/$_uid" ]]; then
-      _envs+=("XDG_RUNTIME_DIR=/run/user/$_uid")
-      [[ -S "/run/user/$_uid/bus" ]] && _envs+=("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$_uid/bus")
-    fi
-    runuser -u "$_u" -- env "\${_envs[@]}" /bin/sh -c "$_cmd" </dev/null
-  else
-    [[ -n "$_uid" && -d "/run/user/$_uid" ]] && _pre="export XDG_RUNTIME_DIR='/run/user/$_uid'; "
-    [[ -n "$_uid" && -S "/run/user/$_uid/bus" ]] && _pre="\${_pre}export DBUS_SESSION_BUS_ADDRESS='unix:path=/run/user/$_uid/bus'; "
-    su -s /bin/sh -c "\${_pre}\${_cmd}" "$_u" </dev/null
-  fi
-}
-
-run_user_gsettings() {
-  local _u="$1" _uid="$2" _home="$3"
-  shift 3
-  local _gs=""
-  if [[ -x "$_home/.guix-profile/bin/gsettings" ]]; then
-    _gs="$_home/.guix-profile/bin/gsettings"
-  elif command -v gsettings >/dev/null 2>&1; then
-    _gs="gsettings"
-  else
-    return 1
-  fi
-  local -a _envs=("HOME=\${_home:-/tmp}" "USER=$_u" "LOGNAME=$_u")
-  if [[ -n "$_uid" && -d "/run/user/$_uid" ]]; then
-    _envs+=("XDG_RUNTIME_DIR=/run/user/$_uid")
-    [[ -S "/run/user/$_uid/bus" ]] && _envs+=("DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$_uid/bus")
-  fi
-  if [[ -d "$_home/.guix-profile/share" ]]; then
-    _envs+=("XDG_DATA_DIRS=$_home/.guix-profile/share:/run/current-system/profile/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}")
-  fi
-  if [[ -d "$_home/.guix-profile/lib/gio/modules" ]]; then
-    _envs+=("GIO_EXTRA_MODULES=$_home/.guix-profile/lib/gio/modules:/run/current-system/profile/lib/gio/modules")
-  fi
-  local -a _cmd=("$_gs" "$@")
-  if [[ -z "$_uid" || ! -S "/run/user/$_uid/bus" ]] && [[ "\${1:-}" == "set" || "\${1:-}" == "reset" ]] && command -v dbus-run-session >/dev/null 2>&1; then
-    _cmd=(dbus-run-session -- "$_gs" "$@")
-  fi
-  if command -v runuser >/dev/null 2>&1; then
-    runuser -u "$_u" -- env "\${_envs[@]}" "\${_cmd[@]}" </dev/null
-  elif command -v sudo >/dev/null 2>&1; then
-    sudo -u "$_u" env "\${_envs[@]}" "\${_cmd[@]}" </dev/null
-  else
-    local _q_cmd="" _item _esc
-    for _item in "\${_envs[@]}" "\${_cmd[@]}"; do
-      _esc=$(printf '%s' "$_item" | sed "s/'/'\\\\\\\\''/g")
-      _q_cmd="\${_q_cmd:+\${_q_cmd} }'\${_esc}'"
-    done
-    su -s /bin/sh -c "env $_q_cmd" "$_u" </dev/null
-  fi
-}
-
-proc_running() {
-  local _uid="$1" _proc="$2"
-  command -v pgrep >/dev/null 2>&1 || return 1
-  if [[ \${#_proc} -gt 15 ]]; then
-    pgrep -u "$_uid" -f "(^|/)\${_proc}([[:space:]]|$)" >/dev/null 2>&1
-  else
-    pgrep -u "$_uid" -x "$_proc" >/dev/null 2>&1
-  fi
-}
-
-proc_kill() {
-  local _uid="$1" _proc="$2" _sig="\${3:-}"
-  command -v pkill >/dev/null 2>&1 || return 0
-  if [[ \${#_proc} -gt 15 ]]; then
-    pkill \${_sig:+"$_sig"} -u "$_uid" -f "(^|/)\${_proc}([[:space:]]|$)" 2>/dev/null || true
-  else
-    pkill \${_sig:+"$_sig"} -u "$_uid" -x "$_proc" 2>/dev/null || true
-  fi
-}
-
-detect_desktop() {
-  local _u="$1" _uid _d _ds="" _sid _wm
-  _d="\${XDG_CURRENT_DESKTOP:-}"
-  [[ -n "$_d" ]] && { echo "$_d"; return; }
-  _uid=$(id -u "$_u" 2>/dev/null || echo "")
-  if command -v loginctl >/dev/null 2>&1; then
-    for _sid in $(loginctl list-sessions --no-legend 2>/dev/null | awk -v u="$_u" '$3==u {print $1}' || true); do
-      _d=$(loginctl show-session "$_sid" -p Desktop --value 2>/dev/null || true)
-      [[ -n "$_d" ]] && { echo "$_d"; return; }
-    done
-  fi
-  _d=$(run_as_user_sh "$_u" 'printf "%s\\n" "\${XDG_CURRENT_DESKTOP:-}"' 2>/dev/null | head -n 1 || true)
-  [[ -n "$_d" ]] && { echo "$_d"; return; }
-  if [[ -n "$_uid" ]] && command -v pgrep >/dev/null 2>&1; then
-    for _wm in openbox bspwm i3 sway Hyprland icewm fluxbox jwm; do
-      if pgrep -u "$_uid" -x "$_wm" >/dev/null 2>&1; then
-        echo "$_wm"; return
-      fi
-    done
-  fi
-  _ds=$(run_as_user_sh "$_u" 'printf "%s\\n" "\${DESKTOP_SESSION:-}"' 2>/dev/null | head -n 1 || true)
-  if [[ -n "$_ds" && ! "$_ds" =~ ^(lightdm-xsession|default|xinitrc|xsession)$ ]]; then
-    echo "$_ds"; return
-  fi
-  echo "unknown"
-}
-
-detect_session_type() {
-  local _u="$1"
-  local _uid="$2"
-  local _st="\${XDG_SESSION_TYPE:-}"
-  if [[ -n "$_st" && "$_st" != "unspecified" && "$_st" != "tty" ]]; then
-    echo "$_st"; return
-  fi
-  if command -v loginctl >/dev/null 2>&1; then
-    local _sid
-    for _sid in $(loginctl list-sessions --no-legend 2>/dev/null | awk -v u="$_u" '$3==u {print $1}' || true); do
-      _st=$(loginctl show-session "$_sid" -p Type --value 2>/dev/null || true)
-      if [[ "$_st" == "wayland" || "$_st" == "x11" || "$_st" == "mir" ]]; then
-        echo "$_st"; return
-      fi
-    done
-  fi
-  if ls "/run/user/$_uid"/wayland-* >/dev/null 2>&1 || [[ -n "\${WAYLAND_DISPLAY:-}" ]]; then
-    echo "wayland"; return
-  fi
-  if [[ -n "\${DISPLAY:-}" ]]; then
-    echo "x11"; return
-  fi
-  echo "unknown"
-}
-
-detect_existing_ime() {
-  local _uid="$1"
-  local _desktop="\${2:-}"
-  local _is_gnome=false
-  [[ "\${_desktop,,}" == *"gnome"* ]] && _is_gnome=true
-  local _found=() _im _running
-  for _im in fcitx5 fcitx ibus-daemon kime; do
-    _running=false
-    if command -v pgrep >/dev/null 2>&1 && pgrep -u "$_uid" -x "$_im" >/dev/null 2>&1; then
-      _running=true
-    fi
-    if command -v "$_im" >/dev/null 2>&1 || [[ "$_running" == "true" ]]; then
-      if [[ "$_im" == "ibus-daemon" && "$_running" == "true" && "$_is_gnome" == "true" ]]; then
-        if proc_running "$_uid" "ibus-engine-hangul"; then
-          _found+=("$_im (실행 중 · GNOME 기본 내장, ibus-hangul 활성)")
-        else
-          _found+=("$_im (실행 중 · GNOME 기본 내장)")
-        fi
-      elif [[ "$_running" == "true" ]]; then
-        _found+=("$_im (실행 중)")
-      else
-        _found+=("$_im (설치됨)")
-      fi
-    fi
-  done
-  if [[ \${#_found[@]} -eq 0 ]]; then
-    echo "감지된 입력기 없음"
-  else
-    local _out="" _item
-    for _item in "\${_found[@]}"; do
-      _out="\${_out:+$_out, }$_item"
-    done
-    echo "$_out"
-  fi
-}
-
-has_conflicting_ime() {
-  local _hc_target="$1"
-  local _hc_existing="$2"
-  case "$_hc_target" in
-    fcitx5)
-      [[ "$_hc_existing" == *"ibus-daemon"* || "$_hc_existing" == *"kime"* || "$_hc_existing" == *"fcitx ("* ]] && return 0
-      ;;
-    ibus)
-      [[ "$_hc_existing" == *"fcitx5"* || "$_hc_existing" == *"fcitx ("* || "$_hc_existing" == *"kime"* ]] && return 0
-      ;;
-    kime)
-      [[ "$_hc_existing" == *"fcitx5"* || "$_hc_existing" == *"fcitx ("* || "$_hc_existing" == *"ibus-daemon"* ]] && return 0
-      ;;
-  esac
-  return 1
-}
-
-append_conflict_ime_warn() {
-  local _target_ime="$1"
-  local _existing_ime="$2"
-  local _base="\${3:-}"
-  local _desktop="\${4:-}"
-  local _w=""
-  if has_conflicting_ime "$_target_ime" "$_existing_ime"; then
-    _w=" ⚠️  참고: 기존 입력기(\${_existing_ime})가 감지되었습니다. 기존 입력기가 새 입력기와 충돌할 수 있으므로 기존 입력기 설정(자동시작·환경변수)을 자동으로 비활성화하겠습니다."
-    if [[ "$_target_ime" != "ibus" && "\${_desktop,,}" == *"gnome"* && "$_existing_ime" == *"ibus-daemon"* ]]; then
-      _w="\${_w}\\n ℹ️  GNOME 안내: ibus-daemon 자체는 GNOME Shell 기본 기능(이모지·화상키보드·Wayland 입력) 유지를 위해 종료·차단하지 않으며, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화합니다."
-      if [[ "$_target_ime" == "fcitx5" ]]; then
-        _w="\${_w}\\n 💡 GNOME 경량 대안: 기본 내장 ibus-daemon을 그대로 활용해 Qt 의존성 없이 가볍게 설치하려면 'install.sh --ibus'를 사용할 수 있습니다."
-      fi
-    fi
-  fi
-  if [[ -n "$_base" && -n "$_w" ]]; then
-    printf '%s\\n%s' "$_base" "$_w"
-  elif [[ -n "$_base" ]]; then
-    printf '%s' "$_base"
-  else
-    printf '%s' "$_w"
-  fi
-}
-
-disable_conflicting_imes_guix() {
-  local _target_ime="$1"
-  local _user="$2"
-  local _home="$3"
-  local _uid="$4"
-  local _desktop="$5"
-  local _gid
-  _gid=$(id -g "$_user" 2>/dev/null || echo "$_uid")
-  local _changed=false
-  local _is_gnome=false
-  [[ "\${_desktop,,}" == *"gnome"* ]] && _is_gnome=true
-
-  local _autostart_dir="$_home/.config/autostart"
-  local _autostart_disabled_dir="$_home/.config/autostart-disabled"
-  local _target_desktops=(org.fcitx.Fcitx5.desktop fcitx5-wayland-launcher.desktop fcitx5.desktop fcitx5-autostart.desktop)
-  local _procs=(fcitx kime kime-daemon kime-indicator kime-wayland kime-xim)
-  [[ "$_is_gnome" != "true" ]] && _procs+=(ibus-daemon)
-  local _desktops=(ibus.desktop ibus-daemon.desktop kime.desktop fcitx.desktop fcitx-autostart.desktop)
-  [[ "$_is_gnome" != "true" ]] && _desktops+=(ibus-autostart.desktop)
-  local _im_re="(ibus|kime)"
-  local _kwin_re="(ibus|kime)"
-  local _cmd_re="(kime|kime-daemon|kime-wayland|kime-xim|kime-xdg-autostart|fcitx)"
-  [[ "$_is_gnome" != "true" ]] && _cmd_re="(ibus-daemon|kime|kime-daemon|kime-wayland|kime-xim|kime-xdg-autostart|fcitx)"
-
-  local _td
-  for _td in "\${_target_desktops[@]}"; do
-    if [[ -f "$_autostart_dir/$_td" ]] && grep -q '^Hidden=true$' "$_autostart_dir/$_td" 2>/dev/null; then
-      rm -f "$_autostart_dir/$_td"
-    fi
-    if [[ -f "$_autostart_dir/\${_td}.disabled" ]]; then
-      mkdir -p "$_autostart_disabled_dir"
-      mv -f "$_autostart_dir/\${_td}.disabled" "$_autostart_disabled_dir/$_td"
-      chown "$_uid:$_gid" "$_autostart_disabled_dir" "$_autostart_disabled_dir/$_td" 2>/dev/null || true
-      _changed=true
-    fi
-  done
-
-  local _p
-  for _p in "\${_procs[@]}"; do
-    if proc_running "$_uid" "$_p"; then
-      proc_kill "$_uid" "$_p"
-      _changed=true
-    fi
-  done
-
-  local _desk
-  for _desk in "\${_desktops[@]}"; do
-    if [[ -f "$_autostart_dir/\${_desk}.disabled" ]]; then
-      mkdir -p "$_autostart_disabled_dir"
-      mv -f "$_autostart_dir/\${_desk}.disabled" "$_autostart_disabled_dir/$_desk"
-      chown "$_uid:$_gid" "$_autostart_disabled_dir" "$_autostart_disabled_dir/$_desk" 2>/dev/null || true
-      _changed=true
-    elif [[ -f "$_autostart_dir/$_desk" ]]; then
-      mkdir -p "$_autostart_disabled_dir"
-      mv -f "$_autostart_dir/$_desk" "$_autostart_disabled_dir/$_desk"
-      chown "$_uid:$_gid" "$_autostart_disabled_dir" "$_autostart_disabled_dir/$_desk" 2>/dev/null || true
-      _changed=true
-    fi
-  done
-
-  local _env_line_re="^[[:space:]]*(export[[:space:]]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=['\\"]?\${_im_re}['\\"]?|INPUT_METHOD=['\\"]?\${_im_re}['\\"]?|QT_IM_MODULES=('[^']*\${_im_re}[^']*'|\\"[^\\"]*\${_im_re}[^\\"]*\\"|[^[:space:]'\\";]*\${_im_re}[^[:space:]'\\";]*)|XMODIFIERS=['\\"]?@im=\${_im_re}['\\"]?)[[:space:]]*(#.*)?$"
-  local _cmd_line_re="^[[:space:]]*((/usr(/local)?/bin/)?\${_cmd_re})([[:space:]]+(-[A-Za-z0-9_=-]+|>/dev/null|2>/dev/null|2>&1|&>/dev/null))*([[:space:]]*&)?[[:space:]]*(#.*)?$"
-  local _ef
-  for _ef in "$_home/.bash_profile" "$_home/.profile" "$_home/.xprofile" "$_home/.zprofile"; do
-    if [[ -f "$_ef" && -w "$_ef" ]] && { grep -qE "$_env_line_re" "$_ef" 2>/dev/null || grep -qE "$_cmd_line_re" "$_ef" 2>/dev/null; }; then
-      local _chk_sh="sh" _orig_valid=false
-      if [[ "$_ef" == */.bash_profile ]] && command -v bash >/dev/null 2>&1; then
-        _chk_sh="bash"
-      elif [[ "$_ef" == */.zprofile ]] && command -v zsh >/dev/null 2>&1; then
-        _chk_sh="zsh"
-      fi
-      "$_chk_sh" -n "$_ef" >/dev/null 2>&1 && _orig_valid=true
-      if awk -v im_re="$_im_re" -v cmd_re="$_cmd_re" '
-        BEGIN {
-          env_re = "^[ \\t]*(export[ \\t]+)?((GTK|QT|SDL|GLFW)_IM_MODULE=[\\047\\"]?" im_re "[\\047\\"]?|INPUT_METHOD=[\\047\\"]?" im_re "[\\047\\"]?|QT_IM_MODULES=(\\047[^\\047]*" im_re "[^\\047]*\\047|\\\"[^\\\"]*" im_re "[^\\\"]*\\\"|[^ \\t\\047\\\";]*" im_re "[^ \\t\\047\\\";]*)|XMODIFIERS=[\\047\\"]?@im=" im_re "[\\047\\"]?)[ \\t]*(#.*)?$"
-          cmd_re_full = "^[ \\t]*((/usr(/local)?/bin/)?" cmd_re ")([ \\t]+(-[A-Za-z0-9_=-]+|>/dev/null|2>/dev/null|2>&1|&>/dev/null))*([ \\t]*&)?[ \\t]*(#.*)?$"
-          mark = "^[ \\t]*:[ \\t]*#[ \\t]*korean_input: disabled conflicting IME([ \\t]+env)?[ \\t]*$"
-          prev = 0
-        }
-        ($0 ~ env_re) || ($0 ~ cmd_re_full) {
-          if (!prev) {
-            match($0, /^[ \\t]*/)
-            print substr($0, 1, RLENGTH) ": # korean_input: disabled conflicting IME"
-            prev = 1
-          }
-          next
-        }
-        $0 ~ mark {
-          if (!prev) { print; prev = 1 }
-          next
-        }
-        { prev = 0; print }
-      ' "$_ef" > "\${_ef}.tmp"; then
-        if [[ "$_orig_valid" == "true" ]] && ! "$_chk_sh" -n "\${_ef}.tmp" >/dev/null 2>&1; then
-          rm -f "\${_ef}.tmp"
-          warn "셸 구문 검증 실패로 $_ef 자동 수정을 건너뜁니다 (수동 확인 필요)"
-        else
-          cat "\${_ef}.tmp" > "$_ef"
-          rm -f "\${_ef}.tmp"
-          chown "$_uid:$_gid" "$_ef" 2>/dev/null || true
-          _changed=true
-        fi
-      else
-        rm -f "\${_ef}.tmp"
-      fi
-    fi
-  done
-
-  local _kwinrc="$_home/.config/kwinrc"
-  if [[ -f "$_kwinrc" ]] && grep -qE '^InputMethod(\\[\\$e\\])?=.*'"\${_kwin_re}" "$_kwinrc" 2>/dev/null; then
-    awk '
-      BEGIN { in_wayland=0 }
-      /^\\[Wayland\\]$/ { in_wayland=1; print; next }
-      /^\\[/ { in_wayland=0; print; next }
-      in_wayland && /^InputMethod(\\[\\$e\\])?=/ { next }
-      { print }
-    ' "$_kwinrc" > "\${_kwinrc}.tmp" && cat "\${_kwinrc}.tmp" > "$_kwinrc" && rm -f "\${_kwinrc}.tmp"
-    chown "$_uid:$_gid" "$_kwinrc" 2>/dev/null || true
-    _changed=true
-  fi
-
-  local _dbus_dir="$_home/.local/share/dbus-1/services"
-  local _dbus_svc _dbus_name
-  if [[ "$_is_gnome" != "true" ]]; then
-    mkdir -p "$_dbus_dir"
-    for _dbus_svc in org.freedesktop.IBus.service org.freedesktop.portal.IBus.service; do
-      if [[ ! -f "$_dbus_dir/$_dbus_svc" ]]; then
-        _dbus_name="\${_dbus_svc%.service}"
-        cat > "$_dbus_dir/$_dbus_svc" <<EOF
-# korean_input: disabled (다른 한글 입력기와 충돌 방지 / prevent conflict with the selected IME)
-[D-BUS Service]
-Name=$_dbus_name
-Exec=/bin/false
-EOF
-        _changed=true
-      fi
-    done
-    chown -R "$_uid:$_gid" "$_home/.local/share/dbus-1" 2>/dev/null || true
-  fi
-
-  local _hp
-  if [[ "$_is_gnome" != "true" ]]; then
-    for _hp in ibus-engine-hangul ibus-engine-simple ibus-ui-gtk3 ibus-x11 ibus-portal ibus-extension-gtk3 ibus-dconf ibus-memconf; do
-      proc_kill "$_uid" "$_hp"
-    done
-  else
-    if [[ -x "$_home/.guix-profile/bin/gsettings" ]] || command -v gsettings >/dev/null 2>&1; then
-      local _cur_sources _new_sources
-      _cur_sources=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.desktop.input-sources sources 2>/dev/null || true)
-      if printf '%s\\n' "$_cur_sources" | grep -qE "\\('ibus',[[:space:]]*'hangul'\\)"; then
-        _new_sources=$(printf '%s\\n' "$_cur_sources" | sed -E \\
-          -e "s/,[[:space:]]*\\('ibus',[[:space:]]*'hangul'\\)//g" \\
-          -e "s/\\('ibus',[[:space:]]*'hangul'\\)[[:space:]]*,[[:space:]]*//g" \\
-          -e "s/\\('ibus',[[:space:]]*'hangul'\\)//g")
-        printf '%s\\n' "$_new_sources" | grep -q "'" || _new_sources="[('xkb', 'us')]"
-        run_user_gsettings "$_user" "$_uid" "$_home" set org.gnome.desktop.input-sources sources "$_new_sources" 2>/dev/null || true
-        _changed=true
-      fi
-
-      local _cur_preload _new_preload
-      _cur_preload=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.freedesktop.ibus.general preload-engines 2>/dev/null || true)
-      if printf '%s\\n' "$_cur_preload" | grep -q "'hangul'"; then
-        _new_preload=$(printf '%s\\n' "$_cur_preload" | sed -E \\
-          -e "s/,[[:space:]]*'hangul'//g" \\
-          -e "s/'hangul'[[:space:]]*,[[:space:]]*//g" \\
-          -e "s/'hangul'//g")
-        printf '%s\\n' "$_new_preload" | grep -q "'" || _new_preload="[]"
-        run_user_gsettings "$_user" "$_uid" "$_home" set org.freedesktop.ibus.general preload-engines "$_new_preload" 2>/dev/null || true
-        _changed=true
-      fi
-
-      local _cur_triggers
-      _cur_triggers=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.freedesktop.ibus.general.hotkey triggers 2>/dev/null || true)
-      if printf '%s\\n' "$_cur_triggers" | grep -qE "(Hangul|space)"; then
-        run_user_gsettings "$_user" "$_uid" "$_home" set org.freedesktop.ibus.general.hotkey triggers "[]" 2>/dev/null || true
-        _changed=true
-      fi
-
-      local _cur_gtk_im
-      _cur_gtk_im=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.desktop.interface gtk-im-module 2>/dev/null || true)
-      if [[ "$_cur_gtk_im" == "'ibus'" ]]; then
-        run_user_gsettings "$_user" "$_uid" "$_home" reset org.gnome.desktop.interface gtk-im-module 2>/dev/null || true
-        _changed=true
-      fi
-
-      local _kb_key _cur_kb
-      for _kb_key in switch-input-source switch-input-source-backward; do
-        _cur_kb=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.desktop.wm.keybindings "$_kb_key" 2>/dev/null || true)
-        if [[ -n "$_cur_kb" && "$_cur_kb" != "@as []" && "$_cur_kb" != "[]" ]]; then
-          run_user_gsettings "$_user" "$_uid" "$_home" set org.gnome.desktop.wm.keybindings "$_kb_key" "[]" 2>/dev/null || true
-          _changed=true
-        fi
-      done
-    fi
-
-    if proc_running "$_uid" "ibus-engine-hangul"; then
-      proc_kill "$_uid" "ibus-engine-hangul"
-      _changed=true
-    fi
-  fi
-
-  sleep 1
-  local _survivors=()
-  for _hp in "\${_procs[@]}"; do
-    if proc_running "$_uid" "$_hp"; then
-      proc_kill "$_uid" "$_hp" "-9"
-      _survivors+=("$_hp")
-    fi
-  done
-  if [[ "$_is_gnome" == "true" ]] && proc_running "$_uid" "ibus-engine-hangul"; then
-    proc_kill "$_uid" "ibus-engine-hangul" "-9"
-    _survivors+=("ibus-engine-hangul")
-  fi
-  if [[ \${#_survivors[@]} -gt 0 ]]; then
-    warn "종료되지 않아 강제 종료한 입력기 프로세스: \${_survivors[*]}"
-    _changed=true
-  fi
-
-  if [[ "$_is_gnome" == "true" ]] && { proc_running "$_uid" "ibus-daemon" || command -v ibus-daemon >/dev/null 2>&1; }; then
-    info "GNOME 환경에서는 셸 안정성을 위해 ibus-daemon은 유지하고, ibus-hangul 입력 소스·엔진·환경변수·단축키 충돌만 비활성화했습니다."
-  fi
-
-  if [[ "$_changed" == "true" ]]; then
-    ok "기존 충돌 입력기 설정 자동 비활성화 완료 (대상: $_target_ime)"
-  fi
-}
-
-fcitx5_overwrite_note() {
-  if [[ -f "$1/.config/fcitx5/profile" || -f "$1/.config/fcitx5/config" ]]; then
-    echo " (기존 파일 덮어쓰기)"
-  else
-    echo " (신규 생성)"
-  fi
-}
-
-append_fcitx5_overwrite_warn() {
-  local _home="$1"
-  local _base="\${2:-}"
-  local _w=""
-  if [[ -f "$_home/.config/fcitx5/profile" || -f "$_home/.config/fcitx5/config" ]]; then
-    _w=" ⚠️  참고: 기존 Fcitx5 설정 파일($_home/.config/fcitx5/profile, config)이 덮어써집니다."
-  fi
-  if [[ -n "$_base" && -n "$_w" ]]; then
-    printf '%s\\n%s' "$_base" "$_w"
-  elif [[ -n "$_base" ]]; then
-    printf '%s' "$_base"
-  else
-    printf '%s' "$_w"
-  fi
-}
-
-is_readable_tty_fd() {
-  local _fd="$1" _k="" _v="" _flags=""
-  [[ -t "$_fd" ]] || return 1
-  if [[ -r "/proc/self/fdinfo/$_fd" ]]; then
-    while read -r _k _v _; do
-      if [[ "$_k" == "flags:" ]]; then
-        _flags="$_v"
-        break
-      fi
-    done < "/proc/self/fdinfo/$_fd"
-    [[ -n "$_flags" && "$_flags" =~ ^[0-7]+$ ]] || return 1
-    if (( (8#$_flags & 3) == 0 || (8#$_flags & 3) == 2 )); then
-      return 0
-    fi
-    return 1
-  fi
-  return 1
-}
-
-resolve_confirm_tty() {
-  _CONFIRM_TTY_MODE=""
-  if ( : </dev/tty ) 2>/dev/null; then
-    _CONFIRM_TTY_MODE="devtty"
-    return 0
-  fi
-  if [[ -t 0 ]]; then
-    _CONFIRM_TTY_MODE="fd0"
-    return 0
-  fi
-  if is_readable_tty_fd 1; then
-    _CONFIRM_TTY_MODE="fd1"
-    return 0
-  fi
-  if is_readable_tty_fd 2; then
-    _CONFIRM_TTY_MODE="fd2"
-    return 0
-  fi
-  local _t1="" _t2="" _tpath=""
-  if [[ -t 1 ]]; then
-    exec 9<&1
-    _t1=$(readlink /proc/self/fd/9 2>/dev/null || tty <&9 2>/dev/null || true)
-    exec 9<&-
-    [[ "$_t1" == /* && -c "$_t1" ]] || _t1=""
-  fi
-  if [[ -t 2 ]]; then
-    exec 9<&2
-    _t2=$(readlink /proc/self/fd/9 2>/dev/null || tty <&9 2>/dev/null || true)
-    exec 9<&-
-    [[ "$_t2" == /* && -c "$_t2" ]] || _t2=""
-  fi
-  if [[ -n "$_t1" && "$_t1" == "$_t2" ]]; then
-    _tpath="$_t1"
-  elif [[ ! -r /proc/self/fdinfo/1 && -n "$_t1" ]]; then
-    _tpath="$_t1"
-  elif [[ ! -r /proc/self/fdinfo/2 && -n "$_t2" ]]; then
-    _tpath="$_t2"
-  fi
-  if [[ -n "$_tpath" ]] && ( : <"$_tpath" ) 2>/dev/null; then
-    _CONFIRM_TTY_MODE="path:$_tpath"
-    return 0
-  fi
-  return 1
-}
-
-confirm_before_changes() {
-  local _title="$1"
-  local _os_name="$2"
-  local _user="$3"
-  local _uid="$4"
-  local _home="$5"
-  local _desktop="$6"
-  local _session="$7"
-  local _existing_ime="$8"
-  local _pkg_summary="$9"
-  local _cfg_summary="\${10}"
-  local _extra_warn="\${11:-}"
-
-  echo
-  echo "============================================================"
-  echo " 🔍 설치 전 시스템 조사 및 변경 예정 내역"
-  echo "============================================================"
-  echo " • 대상 스크립트  : $_title (v$SCRIPT_VERSION)"
-  echo " • 감지된 OS      : $_os_name"
-  echo " • 대상 사용자    : $_user (UID=$_uid, HOME=$_home)"
-  echo " • 데스크톱/세션  : $_desktop / $_session"
-  echo " • 기존 입력기    : $_existing_ime"
-  echo "------------------------------------------------------------"
-  echo " 📦 패키지 변경 예정:"
-  printf "%b\\n" "$_pkg_summary"
-  echo " ⚙️  설정·파일 변경 예정:"
-  printf "%b\\n" "$_cfg_summary"
-  echo " • 설치 로그 파일 : $LOG_FILE"
-  if [[ -n "$_extra_warn" ]]; then
-    echo "------------------------------------------------------------"
-    printf "%b\\n" "$_extra_warn"
-  fi
-  echo "============================================================"
-  echo " ⚠️  경고: 계속 진행하면 위 패키지와 시스템/사용자 설정이 실제로 변경됩니다."
-
-  if [[ "$AUTO_YES" == "true" ]]; then
-    echo " ℹ️  --yes (-y) 옵션이 지정되어 확인 절차를 건너뛰고 진행합니다."
-    echo
-    return 0
-  fi
-
-  local _CONFIRM_TTY_MODE=""
-  if ! resolve_confirm_tty; then
-    echo " ❌ 대화형 터미널(/dev/tty)이 없어 사용자 확인을 받을 수 없습니다." >&2
-    echo "    대화형 터미널에서 실행하거나, 파이프 실행 시 '| sudo bash -s -- --yes' (로컬 실행 시 '--yes' / '-y') 옵션을 전달하세요." >&2
-    exit 1
-  fi
-
-  local _reply=""
-  local _prompt=" 이대로 설치를 진행하시겠습니까? [y/N]: "
-  case "$_CONFIRM_TTY_MODE" in
-    devtty)
-      if [[ -t 1 ]]; then
-        printf "%s" "$_prompt"
-      elif ( : >/dev/tty ) 2>/dev/null; then
-        printf "%s" "$_prompt" >/dev/tty
-      else
-        printf "%s" "$_prompt" >&2
-      fi
-      IFS= read -r _reply </dev/tty || _reply=""
-      ;;
-    fd0)
-      printf "%s" "$_prompt"
-      IFS= read -r _reply || _reply=""
-      ;;
-    fd1)
-      printf "%s" "$_prompt"
-      IFS= read -r _reply <&1 || _reply=""
-      ;;
-    fd2)
-      printf "%s" "$_prompt" >&2
-      IFS= read -r _reply <&2 || _reply=""
-      ;;
-    path:*)
-      local _tty_path="\${_CONFIRM_TTY_MODE#path:}"
-      if [[ -t 1 ]]; then
-        printf "%s" "$_prompt"
-      elif [[ -t 2 ]]; then
-        printf "%s" "$_prompt" >&2
-      else
-        printf "%s" "$_prompt" >"$_tty_path"
-      fi
-      IFS= read -r _reply <"$_tty_path" || _reply=""
-      ;;
-  esac
-  case "$_reply" in
-    y|Y|yes|YES)
-      echo
-      return 0
-      ;;
-    *)
-      echo " 🛑 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다."
-      exit 0
-      ;;
-  esac
-}
-`;
-
 const SCRIPT_TEMPLATES = {
   // ─── Debian/Ubuntu/Mint/Pop/Zorin/elementary/KDE Neon ───
   "debian-family": (params) => {
@@ -3797,7 +3134,7 @@ const SCRIPT_TEMPLATES = {
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -4053,7 +3390,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -4242,7 +3579,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -4436,7 +3773,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -4763,7 +4100,7 @@ ${step4Note}
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5297,7 +4634,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="${getIbusLogFile(params.scriptId)}"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5782,7 +5119,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-kime-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7009,7 +6346,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7162,7 +6499,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7339,7 +6676,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7475,7 +6812,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7646,7 +6983,7 @@ main "$@"
 
 set -eu
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="${logFile}"
 ${PREFLIGHT_COMMON_SH}
 SELECTED_IME="${defaultIme}"
@@ -8417,7 +7754,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="${getIbusLogFile(params.scriptId)}"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -8574,7 +7911,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -8754,7 +8091,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -8942,7 +8279,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -9107,7 +8444,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -9353,7 +8690,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_GUIX_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }

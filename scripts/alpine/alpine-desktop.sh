@@ -5,7 +5,7 @@
 
 set -eu
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-alpine-desktop.log"
 
 LOG_ENABLED=false

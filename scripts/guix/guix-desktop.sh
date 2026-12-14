@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Guix System (스크린샷 참조) 명령형 즉시 설치 (guix install · 대안/스크린샷 참조) - 한글 입력기(fcitx5-hangul) 자동 설치
+# Guix System 명령형 즉시 설치 (guix install · 대안) - 한글 입력기(fcitx5-hangul) 자동 설치
 # 실행: curl -sL https://raw.githubusercontent.com/stream9k/korean_input/main/scripts/guix/guix-desktop.sh | sudo bash
 
 set -euo pipefail
 
-SCRIPT_VERSION="1.9.4"
+SCRIPT_VERSION="1.9.5"
 LOG_FILE="/var/log/install-hangul-guix-desktop.log"
 
 LOG_ENABLED=false
@@ -700,14 +700,14 @@ main() {
   _extra_warn=$(append_conflict_ime_warn "fcitx5" "$EXISTING_IME" "$_extra_warn" "$DESKTOP")
 
   confirm_before_changes \
-    "Guix System (스크린샷 참조) 명령형 즉시 설치 (guix install · 대안/스크린샷 참조)" \
+    "Guix System 명령형 즉시 설치 (guix install · 대안)" \
     "$OS_NAME" "$USER" "$TARGET_UID" "$TARGET_HOME" \
     "$DESKTOP" "$SESSION_TYPE" "$EXISTING_IME" \
     "$_pkg_summary" "$_cfg_summary" "$_extra_warn"
 
   mkdir -p "$(dirname "$LOG_FILE")"
   LOG_ENABLED=true
-  log "=== Guix System (스크린샷 참조) 명령형 즉시 설치 (guix install · 대안/스크린샷 참조) 한글 입력기 설치 (v$SCRIPT_VERSION) ==="
+  log "=== Guix System 명령형 즉시 설치 (guix install · 대안) 한글 입력기 설치 (v$SCRIPT_VERSION) ==="
   info "감지된 OS: $OS_NAME"
   info "사용자: $USER (UID=$TARGET_UID, HOME=$TARGET_HOME)"
   info "데스크톱/세션: $DESKTOP / $SESSION_TYPE | 기존 입력기: $EXISTING_IME"
