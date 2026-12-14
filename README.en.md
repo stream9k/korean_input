@@ -120,7 +120,7 @@ Distributions and desktop environments directly installed, tested, and refined i
 * **Linux Mint 27 “Adrien” – BETA** (Cinnamon / MATE / Xfce)
 * **PikaOS** (GNOME)
 * **Solus** (Budgie)
-* **Guix Linux-libre** (GNOME)
+* **Guix Linux-libre** (GNOME) (Declarative)
 * **Xubuntu** (Xfce)
 
 ### ⚠️ Not Recommended / Unsupported (Built-in IME Provided)

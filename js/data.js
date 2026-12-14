@@ -434,7 +434,7 @@ const DISTRO_DATA = {
     defaultEdition: "workstation"
   },
   guix: {
-    name: "Guix System",
+    name: "Guix System (선언형으로 적용)",
     base: "Independent (GNU 함수형)",
     pkgMgr: "guix",
     imConfig: "home.scm / config.scm (대안: ~/.bash_profile)",

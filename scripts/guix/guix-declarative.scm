@@ -1,4 +1,4 @@
-;; Guix System Guix 선언적 설정 (home.scm / config.scm · 기본 권장) - 한글 입력기 선언적 설정 가이드
+;; Guix System (선언형으로 적용) Guix 선언적 설정 (home.scm / config.scm · 기본 권장) - 한글 입력기 선언적 설정 가이드
 ;; ⚠️ 이 파일은 실행 스크립트가 아닙니다.
 ;; 아래 [방법 1] 또는 [방법 2] 중 하나만 선택해 적용하세요.
 ;;   • [방법 1] Guix Home (~/home.scm) — 가장 간단 (/etc/config.scm 안 건드리고 이 파일 그대로 저장 후 적용)

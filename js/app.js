@@ -271,6 +271,7 @@ function tLabel(str) {
     .replaceAll("(NixOS 기반 게이밍)", "(NixOS-based Gaming)")
     .replaceAll("(함수형, 설정 파일 기반)", "(Functional, Declarative)")
     .replaceAll("(GNU 함수형)", "(GNU Functional)")
+    .replaceAll("(선언형으로 적용)", "(Declarative)")
     .replaceAll("Guix 선언적 설정 (home.scm / config.scm · 기본 권장)", "Guix Declarative Config (home.scm / config.scm · Recommended Default)")
     .replaceAll("명령형 즉시 설치 (guix install · 대안)", "Imperative Instant Install (guix install · Fallback)")
     .replaceAll("(대안: ~/.bash_profile)", "(Fallback: ~/.bash_profile)")
