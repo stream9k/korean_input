@@ -2073,70 +2073,6 @@ EOF
   return 0
 }
 
-prompt_guix_gdm_korean_fonts() {
-  local _target_home="${1:-${TARGET_HOME:-}}"
-  [[ -f /etc/config.scm ]] || return 0
-  if [[ -d /run/current-system/profile/share/fonts ]] && \
-     find /run/current-system/profile/share/fonts -iname '*noto*cjk*' 2>/dev/null | grep -q .; then
-    return 0
-  fi
-  [[ "$AUTO_YES" == "true" ]] && return 0
-
-  local _CONFIRM_TTY_MODE=""
-  resolve_confirm_tty || return 0
-
-  echo
-  local _gdm_prompt _gdm_reply=""
-  _gdm_prompt=$(msg \
-    "로그인 화면(GDM) 한글 폰트도 지금 자동 적용할까요? (/etc/config.scm 원본 보존 · 수 분 소요) [y/N]: " \
-    "Apply Korean fonts to the GDM login screen automatically now? (keeps /etc/config.scm untouched · takes a few minutes) [y/N]: ")
-  case "$_CONFIRM_TTY_MODE" in
-    devtty)
-      if [[ -t 1 ]]; then
-        printf " %s" "$_gdm_prompt"
-      elif ( : >/dev/tty ) 2>/dev/null; then
-        printf " %s" "$_gdm_prompt" >/dev/tty
-      else
-        printf " %s" "$_gdm_prompt" >&2
-      fi
-      IFS= read -r _gdm_reply </dev/tty || _gdm_reply=""
-      ;;
-    fd0)
-      printf " %s" "$_gdm_prompt"
-      IFS= read -r _gdm_reply || _gdm_reply=""
-      ;;
-    fd1)
-      printf " %s" "$_gdm_prompt"
-      IFS= read -r _gdm_reply <&1 || _gdm_reply=""
-      ;;
-    fd2)
-      printf " %s" "$_gdm_prompt" >&2
-      IFS= read -r _gdm_reply <&2 || _gdm_reply=""
-      ;;
-    path:*)
-      local _gdm_tty_path="${_CONFIRM_TTY_MODE#path:}"
-      if [[ -t 1 ]]; then
-        printf " %s" "$_gdm_prompt"
-      elif [[ -t 2 ]]; then
-        printf " %s" "$_gdm_prompt" >&2
-      else
-        printf " %s" "$_gdm_prompt" >"$_gdm_tty_path"
-      fi
-      IFS= read -r _gdm_reply <"$_gdm_tty_path" || _gdm_reply=""
-      ;;
-  esac
-
-  case "$_gdm_reply" in
-    y|Y|yes|YES)
-      echo
-      apply_guix_gdm_korean_fonts "$_target_home"
-      ;;
-    *)
-      info "$(msg "로그인 화면(GDM) 폰트 적용을 건너뛰었습니다. 필요 시 나중에 'install.sh --gdm-fonts'로 적용할 수 있습니다." "Skipped GDM font setup. You can run 'install.sh --gdm-fonts' later if needed.")"
-      ;;
-  esac
-}
-
 print_guix_system_config_guide() {
   local selected_ime="${1:-ibus}"
   local pkg_list env_pairs
@@ -2509,23 +2445,21 @@ EOF
   fi
 
   register_first_login_guide "$target_home" "$target_uid" "$target_gid" "$GUIDE_IS_KO" "$selected_ime" "$desktop"
-  prompt_guix_gdm_korean_fonts "$target_home"
+  apply_guix_gdm_korean_fonts "$target_home"
 
   echo
   echo "============================================================"
   if [[ "$IS_KO" == "true" ]]; then
-    echo " ${ICO_DONE} Guix Home 선언적 한글 입력기 설정 완료! ($pretty_name / $selected_ime)"
-    echo " ${ICO_CFG} 생성된 설정 파일: $home_scm"
-    echo " ${ICO_ARROW} 재로그인하면 선언적 환경변수가 적용됩니다."
-    echo " ${ICO_PIN} 로그인 화면(GDM) 한글 폰트는 'install.sh --gdm-fonts' (또는 메뉴 3번)로 언제든 자동 적용할 수 있습니다."
-    echo " ${ICO_TIP} 이후 설정 수정/재적용: guix home reconfigure ~/home.scm"
+    echo " ${ICO_DONE} Guix 선언적 완전 자동 설치 완료! ($pretty_name / $selected_ime)"
+    echo " ${ICO_CFG} 사용자 설정: $home_scm | 로그인 화면(GDM) 설정: /etc/korean-fonts-config.scm (/etc/config.scm 원본 보존)"
+    echo " ${ICO_ARROW} 재부팅(또는 재로그인)하면 로그인 화면 한글 폰트와 입력기가 모두 적용됩니다."
+    echo " ${ICO_TIP} 이후 사용자 설정 재적용: guix home reconfigure ~/home.scm"
     echo " ${ICO_LOG} 로그: $LOG_FILE"
   else
-    echo " ${ICO_DONE} Guix Home declarative Korean IME setup complete! ($pretty_name / $selected_ime)"
-    echo " ${ICO_CFG} Config file created: $home_scm"
-    echo " ${ICO_ARROW} Please log out and log back in to activate the declarative environment."
-    echo " ${ICO_PIN} For GDM login screen Korean fonts, you can run 'install.sh --gdm-fonts' (or Menu #3) anytime."
-    echo " ${ICO_TIP} To re-apply later: guix home reconfigure ~/home.scm"
+    echo " ${ICO_DONE} Guix declarative full auto-install complete! ($pretty_name / $selected_ime)"
+    echo " ${ICO_CFG} User config: $home_scm | GDM config: /etc/korean-fonts-config.scm (/etc/config.scm preserved)"
+    echo " ${ICO_ARROW} Reboot (or re-login) to activate both GDM Korean fonts and your Korean IME."
+    echo " ${ICO_TIP} To re-apply user config later: guix home reconfigure ~/home.scm"
     echo " ${ICO_LOG} Log: $LOG_FILE"
   fi
   echo "============================================================"
@@ -3973,40 +3907,40 @@ main() {
     if [[ "$IS_KO" == "true" ]]; then
       echo " ${ICO_INFO} GNU Guix System 감지 ($pretty_name / $DESKTOP / $SESSION_TYPE | 입력기: $SELECTED_IME)"
       echo " ------------------------------------------------------------"
-      echo " 1) Guix Home 선언적 자동 설치 (권장 · ~/home.scm 생성 + guix home reconfigure 자동 실행)"
-      echo "    - /etc/config.scm, /etc/environment를 건드리지 않고 선언적으로 자동 설치합니다."
-      echo " 2) 명령형 즉시 설치 (대안 · guix install + ~/.bash_profile 자동 설정)"
-      echo "    - 1번이 안 되거나 즉시 테스트할 때 사용 (/etc/environment 미수정)"
-      echo " 3) 로그인 화면(GDM) 한글 폰트만 자동 적용 (/etc/config.scm 원본 보존 · guix system reconfigure)"
-      echo " 4) /etc/config.scm 수동 편집 가이드만 보기 (Before/After 예시 · 시스템 변경 없음)"
+      echo " 1) 선언적 완전 자동 설치 (권장 · ~/home.scm + GDM 로그인 화면 한글 폰트까지 자동 적용)"
+      echo "    - /etc/config.scm 원본과 /etc/environment를 건드리지 않고 한 번에 끝냅니다."
+      echo " 2) 명령형 빠른 설치 (대안 · guix install + ~/.bash_profile · 급할 때 빠르게 설치)"
+      echo "    - 1번이 안 되거나 빠른 테스트가 필요할 때 사용 (/etc/environment 미수정)"
+      echo " 3) /etc/config.scm 수동 편집 가이드만 보기 (Before/After 예시 · 시스템 변경 없음)"
+      echo " N) 취소하고 나가기 (시스템 변경 없음)"
     else
       echo " ${ICO_INFO} GNU Guix System detected ($pretty_name / $DESKTOP / $SESSION_TYPE | IME: $SELECTED_IME)"
       echo " ------------------------------------------------------------"
-      echo " 1) Guix Home declarative auto-install (Recommended · creates ~/home.scm + runs guix home reconfigure)"
-      echo "    - Declarative user setup without touching /etc/config.scm or /etc/environment."
-      echo " 2) Imperative instant install (Fallback · guix install + ~/.bash_profile)"
-      echo "    - Use if #1 fails or for quick testing (does not touch /etc/environment)"
-      echo " 3) Auto-apply Korean fonts to GDM login screen only (keeps /etc/config.scm untouched)"
-      echo " 4) View /etc/config.scm manual edit guide only (Before/After example · no changes)"
+      echo " 1) Declarative full auto-install (Recommended · ~/home.scm + GDM login Korean fonts)"
+      echo "    - Leaves /etc/config.scm and /etc/environment untouched."
+      echo " 2) Imperative quick install (Fallback · guix install + ~/.bash_profile)"
+      echo "    - Use if #1 fails or when you want a fast setup without system reconfigure"
+      echo " 3) View /etc/config.scm manual edit guide only (Before/After example · no changes)"
+      echo " N) Cancel and exit (no changes)"
     fi
     echo "============================================================"
 
     if [[ "$AUTO_YES" == "true" ]]; then
       print_guix_system_config_guide "$SELECTED_IME"
       echo " $(msg "${ICO_INFO} 비대화형 모드(-y/--yes)에서는 선언적 안내만 출력하고 시스템을 변경하지 않습니다." "${ICO_INFO} Non-interactive mode (-y/--yes) prints declarative guide only without modifying the system.")"
-      echo " $(msg "   명령형 즉시 설치: '--imperative --yes' | GDM 폰트만 적용: '--gdm-fonts'" "   Imperative fallback: '--imperative --yes' | GDM fonts only: '--gdm-fonts'")"
+      echo " $(msg "   명령형 빠른 설치: '--imperative --yes' | GDM 폰트만 적용: '--gdm-fonts'" "   Imperative quick fallback: '--imperative --yes' | GDM fonts only: '--gdm-fonts'")"
       exit 0
     fi
 
     local _CONFIRM_TTY_MODE=""
     if ! resolve_confirm_tty; then
       print_guix_system_config_guide "$SELECTED_IME"
-      echo " $(msg "${ICO_INFO} 대화형 터미널이 없어 안내만 출력했습니다. 명령형 즉시 설치는 '--imperative --yes'를 전달하세요." "${ICO_INFO} No interactive terminal available; printed guide only. Pass '--imperative --yes' for imperative instant install.")"
+      echo " $(msg "${ICO_INFO} 대화형 터미널이 없어 안내만 출력했습니다. 명령형 빠른 설치는 '--imperative --yes'를 전달하세요." "${ICO_INFO} No interactive terminal available; printed guide only. Pass '--imperative --yes' for imperative quick install.")"
       exit 0
     fi
 
     local _guix_prompt _guix_reply=""
-    _guix_prompt=$(msg "선택 [1/2/3/4/q] (기본: 1): " "Choose [1/2/3/4/q] (default: 1): ")
+    _guix_prompt=$(msg "선택 [1/2/3/N] (기본: 1): " "Choose [1/2/3/N] (default: 1): ")
     case "$_CONFIRM_TTY_MODE" in
       devtty)
         if [[ -t 1 ]]; then
@@ -4051,16 +3985,9 @@ main() {
         ;;
       2)
         echo
-        echo " $(msg "${ICO_ARROW} 대안 모드: 명령형 즉시 설치(guix install + ~/.bash_profile) 절차로 진행합니다..." "${ICO_ARROW} Fallback mode: proceeding with imperative instant install (guix install + ~/.bash_profile)...")"
+        echo " $(msg "${ICO_ARROW} 대안 모드: 명령형 빠른 설치(guix install + ~/.bash_profile) 절차로 진행합니다..." "${ICO_ARROW} Fallback mode: proceeding with imperative quick install (guix install + ~/.bash_profile)...")"
         ;;
       3)
-        echo
-        mkdir -p "$(dirname "$LOG_FILE")"
-        LOG_ENABLED=true
-        apply_guix_gdm_korean_fonts "${TARGET_HOME:-}"
-        exit 0
-        ;;
-      4)
         print_guix_system_config_guide "$SELECTED_IME"
         exit 0
         ;;
@@ -4522,7 +4449,6 @@ EOF
 
   # 재부팅/재로그인 후 1회성 안내 팝업 자동시작 등록
   register_first_login_guide "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$GUIDE_IS_KO" "$SELECTED_IME" "$DESKTOP"
-  [[ "$FAMILY" == "guix" ]] && prompt_guix_gdm_korean_fonts "${TARGET_HOME:-}"
 
   echo
   echo "============================================================"
@@ -4545,7 +4471,7 @@ EOF
       echo " ${ICO_CFG} 설정: fcitx5-configtool | 진단: fcitx5-diagnose"
     fi
     if [[ "$FAMILY" == "guix" ]]; then
-      echo " ${ICO_PIN} 로그인 화면(GDM) 한글 폰트는 'install.sh --gdm-fonts' (또는 메뉴 3번)로 언제든 자동 적용할 수 있습니다."
+      echo " ${ICO_PIN} 로그인 화면(GDM) 한글 폰트는 'install.sh --gdm-fonts'로 언제든 자동 적용할 수 있습니다."
       echo " ${ICO_INFO} 선언적 설정 예시(Guix Home / config.scm): https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
     fi
     echo " ${ICO_LOG} 로그: $LOG_FILE"
@@ -4568,7 +4494,7 @@ EOF
       echo " ${ICO_CFG} Config: fcitx5-configtool | Diagnose: fcitx5-diagnose"
     fi
     if [[ "$FAMILY" == "guix" ]]; then
-      echo " ${ICO_PIN} For GDM login screen Korean fonts, you can run 'install.sh --gdm-fonts' (or Menu #3) anytime."
+      echo " ${ICO_PIN} For GDM login screen Korean fonts, you can run 'install.sh --gdm-fonts' anytime."
       echo " ${ICO_INFO} Declarative config example (Guix Home / config.scm): https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
     fi
     echo " ${ICO_LOG} Log: $LOG_FILE"
