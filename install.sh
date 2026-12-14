@@ -3412,62 +3412,66 @@ main() {
     echo
     echo "============================================================"
     if [[ "$IS_KO" == "true" ]]; then
-      echo " ${ICO_INFO} GNU Guix System은 함수형·선언적 OS이므로 Guix Home(home.scm) 또는 /etc/config.scm 선언적 설정을 기본으로 권장합니다."
+      echo " ${ICO_INFO} GNU Guix System은 선언적 OS이므로 아래 [방법 A] 또는 [방법 B] 중 하나만 선택해 해당 파일에 붙여넣으세요."
       echo " (/etc/environment를 직접 수정하지 않는 Guix 정석 방식)"
       echo
-      echo " [방법 1] Guix Home (~/home.scm, 권장):"
-      echo "   (use-modules (gnu home) (gnu services) (gnu home services) (gnu packages))"
-      echo "   (home-environment"
-      echo "     (packages (specifications->packages"
+      echo " [방법 A] 대상 파일: /etc/config.scm  (기본 Guix System 사용자 추천 · GDM 한글 폰트 포함)"
+      echo "   1) 파일 열기: sudo nano /etc/config.scm"
+      echo "   2) 맨 위 (use-modules ...) 에 (gnu services) (gnu packages) 확인/추가"
+      echo "   3) (packages ...) 안 %base-packages 앞에 추가:"
       if [[ "$SELECTED_IME" == "fcitx5" ]]; then
-        echo "       '(\"fcitx5\" \"fcitx5-hangul\" \"fcitx5-gtk\" \"fcitx5-qt\" \"fcitx5-configtool\" \"font-google-noto-sans-cjk\")))"
+        echo "      (specifications->packages '(\"fcitx5\" \"fcitx5-hangul\" \"fcitx5-gtk\" \"fcitx5-qt\" \"fcitx5-configtool\" \"font-google-noto-sans-cjk\"))"
       else
-        echo "       '(\"ibus\" \"ibus-hangul\" \"font-google-noto-sans-cjk\" \"glib:bin\" \"dconf\")))"
+        echo "      (specifications->packages '(\"ibus\" \"ibus-hangul\" \"font-google-noto-sans-cjk\" \"glib:bin\" \"dconf\"))"
       fi
-      echo "     (services"
-      echo "       (list (simple-service 'korean-ime-env home-environment-variables-service-type"
+      echo "   4) (services ...) 안 %desktop-services 앞에 추가:"
+      echo "      (simple-service 'korean-ime-session-env session-environment-service-type"
       if [[ "$SELECTED_IME" == "fcitx5" ]]; then
-        echo "               '((\"XMODIFIERS\" . \"@im=fcitx\") (\"GTK_IM_MODULE\" . \"fcitx\") (\"QT_IM_MODULE\" . \"fcitx\"))))))"
+        echo "        '((\"XMODIFIERS\" . \"@im=fcitx\") (\"GTK_IM_MODULE\" . \"fcitx\") (\"QT_IM_MODULE\" . \"fcitx\")))"
       else
-        echo "               '((\"XMODIFIERS\" . \"@im=ibus\") (\"GTK_IM_MODULE\" . \"ibus\") (\"QT_IM_MODULE\" . \"ibus\"))))))"
+        echo "        '((\"XMODIFIERS\" . \"@im=ibus\") (\"GTK_IM_MODULE\" . \"ibus\") (\"QT_IM_MODULE\" . \"ibus\")))"
       fi
+      echo "   5) 저장 후 적용: sudo guix system reconfigure /etc/config.scm  (이후 재부팅 또는 재로그인)"
       echo
-      echo " [방법 2] Guix System (/etc/config.scm, 로그인 화면(GDM) 한글 폰트·전역 환경변수):"
-      echo "   - (packages ...) 에 (specification->package \"font-google-noto-sans-cjk\") 추가"
-      echo "   - 전역 환경변수가 필요하면 (simple-service 'korean-ime-session-env session-environment-service-type ...) 사용"
+      echo " [방법 B] 대상 파일: ~/home.scm  (Guix Home 사용자용)"
+      echo "   1) ~/home.scm 이 없다면 아래 명령으로 예시 파일을 그대로 저장해 바로 적용:"
+      echo "      curl -sL https://raw.githubusercontent.com/stream9k/korean_input/main/scripts/guix/guix-declarative.scm -o ~/home.scm"
+      echo "      (이미 ~/home.scm 이 있다면 (use-modules (gnu home services) (gnu packages)) 와 (packages)/(services) 안쪽만 병합)"
+      echo "   2) 적용: guix home reconfigure ~/home.scm  (이후 재로그인)"
       echo
-      echo " 상세 예시: https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
-      echo " 적용: guix home reconfigure ~/home.scm  (또는 sudo guix system reconfigure /etc/config.scm)"
+      echo " 상세 가이드(복사용 전체 코드): https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
       echo "------------------------------------------------------------"
       echo " ${ICO_TIP} 대안 (선언적 설정이 어렵거나 작동하지 않을 때):"
       echo "    guix install + ~/.bash_profile 기반 명령형 즉시 설치(--imperative)도 지원합니다 (/etc/environment 미수정)."
     else
-      echo " ${ICO_INFO} GNU Guix System is a declarative/functional OS. Declarative setup via Guix Home (home.scm) or /etc/config.scm is recommended by default."
+      echo " ${ICO_INFO} GNU Guix System is a declarative OS. Choose EITHER [Option A] OR [Option B] below and add it to the specified file."
       echo " (Native Guix approach without manually editing /etc/environment)"
       echo
-      echo " [Option 1] Guix Home (~/home.scm, recommended):"
-      echo "   (use-modules (gnu home) (gnu services) (gnu home services) (gnu packages))"
-      echo "   (home-environment"
-      echo "     (packages (specifications->packages"
+      echo " [Option A] Target file: /etc/config.scm  (Recommended for Guix System · includes GDM Korean fonts)"
+      echo "   1) Open file: sudo nano /etc/config.scm"
+      echo "   2) Ensure (gnu services) and (gnu packages) are in the top (use-modules ...)"
+      echo "   3) Inside (packages ...), add before %base-packages:"
       if [[ "$SELECTED_IME" == "fcitx5" ]]; then
-        echo "       '(\"fcitx5\" \"fcitx5-hangul\" \"fcitx5-gtk\" \"fcitx5-qt\" \"fcitx5-configtool\" \"font-google-noto-sans-cjk\")))"
+        echo "      (specifications->packages '(\"fcitx5\" \"fcitx5-hangul\" \"fcitx5-gtk\" \"fcitx5-qt\" \"fcitx5-configtool\" \"font-google-noto-sans-cjk\"))"
       else
-        echo "       '(\"ibus\" \"ibus-hangul\" \"font-google-noto-sans-cjk\" \"glib:bin\" \"dconf\")))"
+        echo "      (specifications->packages '(\"ibus\" \"ibus-hangul\" \"font-google-noto-sans-cjk\" \"glib:bin\" \"dconf\"))"
       fi
-      echo "     (services"
-      echo "       (list (simple-service 'korean-ime-env home-environment-variables-service-type"
+      echo "   4) Inside (services ...), add before %desktop-services:"
+      echo "      (simple-service 'korean-ime-session-env session-environment-service-type"
       if [[ "$SELECTED_IME" == "fcitx5" ]]; then
-        echo "               '((\"XMODIFIERS\" . \"@im=fcitx\") (\"GTK_IM_MODULE\" . \"fcitx\") (\"QT_IM_MODULE\" . \"fcitx\"))))))"
+        echo "        '((\"XMODIFIERS\" . \"@im=fcitx\") (\"GTK_IM_MODULE\" . \"fcitx\") (\"QT_IM_MODULE\" . \"fcitx\")))"
       else
-        echo "               '((\"XMODIFIERS\" . \"@im=ibus\") (\"GTK_IM_MODULE\" . \"ibus\") (\"QT_IM_MODULE\" . \"ibus\"))))))"
+        echo "        '((\"XMODIFIERS\" . \"@im=ibus\") (\"GTK_IM_MODULE\" . \"ibus\") (\"QT_IM_MODULE\" . \"ibus\")))"
       fi
+      echo "   5) Save & apply: sudo guix system reconfigure /etc/config.scm  (then reboot or re-login)"
       echo
-      echo " [Option 2] Guix System (/etc/config.scm, GDM Korean fonts & global session env):"
-      echo "   - Add (specification->package \"font-google-noto-sans-cjk\") to (packages ...)"
-      echo "   - Use (simple-service 'korean-ime-session-env session-environment-service-type ...) if global env is needed"
+      echo " [Option B] Target file: ~/home.scm  (For Guix Home users)"
+      echo "   1) If ~/home.scm does not exist yet, save the template directly:"
+      echo "      curl -sL https://raw.githubusercontent.com/stream9k/korean_input/main/scripts/guix/guix-declarative.scm -o ~/home.scm"
+      echo "      (If ~/home.scm already exists, merge (gnu home services) (gnu packages) and the (packages)/(services) blocks)"
+      echo "   2) Apply: guix home reconfigure ~/home.scm  (then re-login)"
       echo
-      echo " Full example: https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
-      echo " Apply: guix home reconfigure ~/home.scm  (or sudo guix system reconfigure /etc/config.scm)"
+      echo " Full copy-paste guide: https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
       echo "------------------------------------------------------------"
       echo " ${ICO_TIP} Fallback (if declarative setup fails or you need an instant setup):"
       echo "    Imperative instant install (--imperative via guix install + ~/.bash_profile) is also available without modifying /etc/environment."
