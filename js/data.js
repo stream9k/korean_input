@@ -434,12 +434,12 @@ const DISTRO_DATA = {
     defaultEdition: "workstation"
   },
   guix: {
-    name: "Guix System",
+    name: "Guix System (스크린샷 참조)",
     base: "Independent (GNU 함수형)",
     pkgMgr: "guix",
     imConfig: "~/.bash_profile / config.scm",
     editions: {
-      desktop: { label: "Guix System Desktop", status: "experimental" }
+      desktop: { label: "Guix System Desktop (스크린샷 참조)", status: "experimental" }
     },
     defaultEdition: "desktop"
   },

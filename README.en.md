@@ -35,6 +35,10 @@ sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh
 
 ---
 
+![Korean IME installation completed on Guix Linux-libre (GNOME)](assets/guix-gnome-screenshot.jpg)
+
+---
+
 ## 🌐 Web Script Generator (Pick Your Distro)
 
 If you prefer selecting your exact Linux distribution and desktop environment (GNOME, KDE, Xfce, etc.):
@@ -120,7 +124,7 @@ Distributions and desktop environments directly installed, tested, and refined i
 * **Linux Mint 27 “Adrien” – BETA** (Cinnamon / MATE / Xfce)
 * **PikaOS** (GNOME)
 * **Solus** (Budgie)
-* **Guix Linux-libre** (GNOME)
+* **Guix Linux-libre** (GNOME) (See screenshot)
 * **Xubuntu** (Xfce)
 
 ### ⚠️ Not Recommended / Unsupported (Built-in IME Provided)

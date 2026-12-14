@@ -33,6 +33,7 @@ const I18N = {
     btnCopyAutoOneliner: "📋 원라인 복사",
     btnDownloadAuto: "⬇️ 만능 install.sh 다운로드",
     step0Hint: "💡 <code>curl</code>·<code>sudo</code>·<code>bash</code>가 기본 설치되지 않은 <strong>Alpine Linux</strong> 등에서도 자동으로 <code>wget</code>·<code>doas</code>/<code>su</code>·<code>sh</code> 경로를 선택해 동작합니다. (<code>bash</code>·<code>fish</code>·<code>zsh</code>·<code>ash</code>·<code>dash</code> 모든 셸 호환)<br>💡 파일로 직접 받으신 경우 권한 변경(<code>chmod +x</code>) 없이 <code>sh ~/Downloads/install.sh</code> 로 바로 실행할 수 있습니다.<br>💡 IBus를 선호하시는 경우 실행 확인 단계에서 <code>ibus</code>를 입력하거나 <code>--ibus</code> 옵션(<code>... | sh -s -- --ibus</code>)을 전달하세요. (기존 <code>curl ... | sudo bash</code> 방식도 계속 지원)",
+    screenshotAlt: "Guix Linux-libre (GNOME)에서 한 줄 스크립트로 ibus 한글 입력기 설치를 완료한 실행 화면 스크린샷",
     step1Kicker: "배포판/에디션 선택형 : 배포판과 에디션을 선택하면 맞춤 스크립트를 생성해 드립니다",
     step1Title: "📋 1단계: 배포판 선택",
     searchLabel: "배포판·데스크톱 빠른 검색",
@@ -138,6 +139,7 @@ const I18N = {
     btnCopyAutoOneliner: "📋 Copy One-Liner",
     btnDownloadAuto: "⬇️ Download install.sh",
     step0Hint: "💡 Works out of the box even on minimal distros without <code>curl</code>/<code>sudo</code>/<code>bash</code> (e.g. <strong>Alpine Linux</strong>) by auto-selecting <code>wget</code>, <code>doas</code>/<code>su</code>, and <code>sh</code>. (Compatible with <code>bash</code>, <code>fish</code>, <code>zsh</code>, <code>ash</code>, <code>dash</code>.)<br>💡 If you downloaded the file manually, run <code>sh ~/Downloads/install.sh</code> directly without <code>chmod +x</code>.<br>💡 Prefer IBus? Type <code>ibus</code> at the confirmation prompt or pass <code>--ibus</code> (<code>... | sh -s -- --ibus</code>). (Legacy <code>curl ... | sudo bash</code> also remains supported.)",
+    screenshotAlt: "Screenshot of Korean IME (ibus-hangul) installed via the one-line script on Guix Linux-libre (GNOME)",
     step1Kicker: "Distro / Edition Selection : Select your Linux distribution and edition to generate a tailored setup script",
     step1Title: "📋 Step 1: Select Distribution",
     searchLabel: "Quick Search (Distro / Desktop)",
@@ -265,6 +267,7 @@ function tLabel(str) {
     .replaceAll("(NixOS 기반 게이밍)", "(NixOS-based Gaming)")
     .replaceAll("(함수형, 설정 파일 기반)", "(Functional, Declarative)")
     .replaceAll("(GNU 함수형)", "(GNU Functional)")
+    .replaceAll("(스크린샷 참조)", "(See screenshot)")
     .replaceAll("(소스 기반)", "(Source-based)")
     .replaceAll("(Portage 기반)", "(Portage-based)")
     .replaceAll("(KDE/Qt 전용)", "(KDE/Qt only)")
@@ -356,6 +359,8 @@ function applyTranslations() {
   document.getElementById("btnCopyAutoOneliner").textContent = t.btnCopyAutoOneliner;
   document.getElementById("btnDownloadAuto").textContent = t.btnDownloadAuto;
   document.getElementById("step0Hint").innerHTML = t.step0Hint;
+  const screenshotImg = document.getElementById("screenshotImg");
+  if (screenshotImg && t.screenshotAlt) screenshotImg.alt = t.screenshotAlt;
 
   const step1Kicker = document.getElementById("step1Kicker");
   if (step1Kicker) step1Kicker.textContent = t.step1Kicker;

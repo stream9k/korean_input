@@ -91,6 +91,8 @@ h1 { font-size: clamp(1.8rem, 4vw, 2.5rem); font-weight: 700; letter-spacing: -0
 .card h2.step-heading-stack { flex-direction: column; align-items: flex-start; gap: 0.2rem; }
 .step-kicker { font-size: 0.8rem; font-weight: 600; color: var(--accent); letter-spacing: 0.02em; }
 .step-divider { border: none; border-top: 1px solid var(--border); margin: 2.5rem 0; }
+.screenshot-figure { margin: 0; }
+.screenshot-img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
 .select-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 @media (max-width: 600px) { .select-row { grid-template-columns: 1fr; } }
 .select-group { display: flex; flex-direction: column; gap: 0.4rem; }
@@ -266,6 +268,12 @@ html.js-scroll-fallback:not(.is-scrolled) .floating-actions { visibility: hidden
 
   <hr class="step-divider">
 
+  <figure id="screenshot" class="screenshot-figure">
+    <img id="screenshotImg" class="screenshot-img" src="assets/guix-gnome-screenshot.jpg" alt="Guix Linux-libre (GNOME)에서 한 줄 스크립트로 ibus 한글 입력기 설치를 완료한 실행 화면 스크린샷" loading="lazy">
+  </figure>
+
+  <hr class="step-divider">
+
   <div class="card">
     <h2 id="step1Title" class="step-heading-stack">
       <span id="step1Kicker" class="step-kicker">배포판/에디션 선택형 : 배포판과 에디션을 선택하면 맞춤 스크립트를 생성해 드립니다</span>
@@ -316,7 +324,7 @@ html.js-scroll-fallback:not(.is-scrolled) .floating-actions { visibility: hidden
           <option value="mageia">Mageia / OpenMandriva / PCLinuxOS</option>
           <option value="vanilla">Vanilla OS (불변 Debian)</option>
           <option value="alt">ALT Linux</option>
-          <option value="guix">Guix System</option>
+          <option value="guix">Guix System (스크린샷 참조)</option>
           <optgroup id="optgroupPopular" label="── 200위권 인기 데스크톱 ──">
             <option value="sparky">SparkyLinux (Debian 기반)</option>
             <option value="bodhi">Bodhi Linux (Ubuntu 기반 / Moksha)</option>

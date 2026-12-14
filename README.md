@@ -34,6 +34,10 @@ sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh
 
 ---
 
+![Guix Linux-libre (GNOME) 한글 입력기 설치 완료 스크린샷](assets/guix-gnome-screenshot.jpg)
+
+---
+
 ## 🌐 웹 생성기 안내 (배포판 직접 선택)
 
 웹 브라우저에서 내 배포판과 데스크톱 환경(GNOME, KDE, Xfce 등)에 딱 맞춘 전용 스크립트를 생성하고 싶다면 웹 생성기를 이용하세요.
@@ -119,7 +123,7 @@ sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh
 * **Linux Mint 27 “Adrien” – BETA** (Cinnamon / MATE / Xfce)
 * **PikaOS** (GNOME)
 * **Solus** (Budgie)
-* **Guix Linux-libre** (GNOME)
+* **Guix Linux-libre** (GNOME) (스크린샷 참조)
 * **Xubuntu** (Xfce)
 
 ### ⚠️ 스크립트 미적용 / 미지원 (권장 자체 입력기 존재)
