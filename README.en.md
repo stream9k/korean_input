@@ -121,6 +121,7 @@ Distributions and desktop environments directly installed, tested, and refined i
 * **PikaOS** (GNOME)
 * **Solus** (Budgie)
 * **Guix Linux-libre** (GNOME)
+* **Xubuntu** (Xfce)
 
 ### ⚠️ Not Recommended / Unsupported (Built-in IME Provided)
 * **Q4OS**

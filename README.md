@@ -120,6 +120,7 @@ sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh
 * **PikaOS** (GNOME)
 * **Solus** (Budgie)
 * **Guix Linux-libre** (GNOME)
+* **Xubuntu** (Xfce)
 
 ### ⚠️ 스크립트 미적용 / 미지원 (권장 자체 입력기 존재)
 * **Q4OS**
