@@ -205,7 +205,7 @@ fi
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.0"
+SCRIPT_VERSION="2.0.1"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
@@ -214,6 +214,7 @@ GUIX_GDM_FONTS_ONLY=false
 CLI_IME=""
 RECOMMENDED_IME=""
 IS_ANTIX="false"
+GNOME_IBUS_RECOMMENDED="false"
 SELECTED_IME=""
 CAN_USE_FCITX5="false"
 CAN_USE_IBUS="false"
@@ -590,6 +591,11 @@ detect_session_type() {
   echo "unknown"
 }
 
+is_gnome_shell_desktop() {
+  local d="${1,,}"
+  [[ "$d" == *"gnome"* && "$d" != *"budgie"* && "$d" != *"flashback"* && "$d" != *"cinnamon"* && "$d" != *"mate"* && "$d" != *"cosmic"* ]]
+}
+
 detect_existing_ime() {
   local uid="$1"
   local desktop="${2:-}"
@@ -772,8 +778,20 @@ print_preflight_summary_and_confirm() {
           ime_display=$(msg "ibus-hangul (Solus 권장 — 공식 저장소 표준)" "ibus-hangul (recommended for Solus — official repo standard)")
         elif [[ "$family" == "guix" ]]; then
           ime_display=$(msg "ibus-hangul (Guix 권장 — guix pull 없이 즉시 설치 / fcitx5 변경 가능)" "ibus-hangul (recommended for Guix — installs without guix pull / switchable to fcitx5)")
-        else
+        elif [[ "$IS_ANTIX" == "true" ]]; then
           ime_display=$(msg "ibus-hangul (antiX 권장 / fcitx5·kime 변경 가능)" "ibus-hangul (recommended for antiX / switchable to fcitx5/kime)")
+        elif [[ "$GNOME_IBUS_RECOMMENDED" == "true" ]]; then
+          [[ "$CAN_USE_FCITX5" == "true" ]] && alt_imes+=("fcitx5")
+          [[ "$CAN_USE_KIME" == "true" ]] && alt_imes+=("kime")
+          if [[ ${#alt_imes[@]} -gt 0 ]]; then
+            local alt_joined
+            alt_joined=$(IFS=/; echo "${alt_imes[*]}")
+            ime_display=$(msg "ibus-hangul (GNOME 내장 ibus-daemon 감지 → 권장 / ${alt_joined} 변경 가능)" "ibus-hangul (GNOME built-in ibus-daemon detected — recommended / switchable to ${alt_joined})")
+          else
+            ime_display=$(msg "ibus-hangul (GNOME 내장 ibus-daemon 감지 → 권장)" "ibus-hangul (GNOME built-in ibus-daemon detected — recommended)")
+          fi
+        else
+          ime_display=$(msg "ibus-hangul (권장)" "ibus-hangul (recommended)")
         fi
       else
         ime_display=$(msg "ibus-hangul (사용자 선택 / 기본 권장: fcitx5-hangul)" "ibus-hangul (user selected / recommended: fcitx5-hangul)")
@@ -785,14 +803,18 @@ print_preflight_summary_and_confirm() {
         ime_display=$(msg "kime (사용자 선택 / 기본 권장: fcitx5-hangul)" "kime (user selected / recommended: fcitx5-hangul)")
       fi
     else
-      [[ "$CAN_USE_IBUS" == "true" ]] && alt_imes+=("ibus")
-      [[ "$CAN_USE_KIME" == "true" ]] && alt_imes+=("kime")
-      if [[ ${#alt_imes[@]} -gt 0 ]]; then
-        local alt_joined
-        alt_joined=$(IFS=/; echo "${alt_imes[*]}")
-        ime_display=$(msg "fcitx5-hangul (이 환경 권장 / ${alt_joined} 변경 가능)" "fcitx5-hangul (recommended / switchable to ${alt_joined})")
+      if [[ "$RECOMMENDED_IME" == "fcitx5" ]]; then
+        [[ "$CAN_USE_IBUS" == "true" ]] && alt_imes+=("ibus")
+        [[ "$CAN_USE_KIME" == "true" ]] && alt_imes+=("kime")
+        if [[ ${#alt_imes[@]} -gt 0 ]]; then
+          local alt_joined
+          alt_joined=$(IFS=/; echo "${alt_imes[*]}")
+          ime_display=$(msg "fcitx5-hangul (이 환경 권장 / ${alt_joined} 변경 가능)" "fcitx5-hangul (recommended / switchable to ${alt_joined})")
+        else
+          ime_display=$(msg "fcitx5-hangul (권장)" "fcitx5-hangul (recommended)")
+        fi
       else
-        ime_display=$(msg "fcitx5-hangul (권장)" "fcitx5-hangul (recommended)")
+        ime_display=$(msg "fcitx5-hangul (사용자 선택 / 기본 권장: ibus-hangul)" "fcitx5-hangul (user selected / recommended: ibus-hangul)")
       fi
     fi
 
@@ -1297,7 +1319,11 @@ print_preflight_summary_and_confirm() {
       ibus|IBUS)
         if [[ "$CAN_USE_IBUS" == "true" && "$SELECTED_IME" != "ibus" ]]; then
           SELECTED_IME="ibus"
-          echo " $(msg "${ICO_SWITCH} 입력기를 ibus-hangul로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "${ICO_SWITCH} Switched IME to ibus-hangul. Please review the updated plan below.")"
+          if [[ "$RECOMMENDED_IME" == "ibus" ]]; then
+            echo " $(msg "${ICO_SWITCH} 입력기를 ibus-hangul(권장)로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "${ICO_SWITCH} Switched IME to ibus-hangul (recommended). Please review the updated plan below.")"
+          else
+            echo " $(msg "${ICO_SWITCH} 입력기를 ibus-hangul로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "${ICO_SWITCH} Switched IME to ibus-hangul. Please review the updated plan below.")"
+          fi
           continue
         fi
         echo " $(msg "${ICO_STOP} 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다." "${ICO_STOP} Installation cancelled. No changes were made to your system.")"
@@ -1306,7 +1332,11 @@ print_preflight_summary_and_confirm() {
       fcitx|fcitx5|FCITX|FCITX5)
         if [[ "$CAN_USE_FCITX5" == "true" && "$SELECTED_IME" != "fcitx5" ]]; then
           SELECTED_IME="fcitx5"
-          echo " $(msg "${ICO_SWITCH} 입력기를 fcitx5-hangul(권장)로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "${ICO_SWITCH} Switched IME to fcitx5-hangul (recommended). Please review the updated plan below.")"
+          if [[ "$RECOMMENDED_IME" == "fcitx5" ]]; then
+            echo " $(msg "${ICO_SWITCH} 입력기를 fcitx5-hangul(권장)로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "${ICO_SWITCH} Switched IME to fcitx5-hangul (recommended). Please review the updated plan below.")"
+          else
+            echo " $(msg "${ICO_SWITCH} 입력기를 fcitx5-hangul로 전환했습니다. 변경 예정 내역을 다시 확인하세요." "${ICO_SWITCH} Switched IME to fcitx5-hangul. Please review the updated plan below.")"
+          fi
           continue
         fi
         echo " $(msg "${ICO_STOP} 설치를 취소했습니다. 시스템에 아무런 변경도 적용되지 않았습니다." "${ICO_STOP} Installation cancelled. No changes were made to your system.")"
@@ -3890,6 +3920,16 @@ main() {
   DESKTOP=$(detect_desktop "$TARGET_USER")
   SESSION_TYPE=$(detect_session_type "$TARGET_USER" "$TARGET_UID")
   EXISTING_IME=$(detect_existing_ime "$TARGET_UID" "$DESKTOP")
+  if [[ "$RECOMMENDED_IME" == "fcitx5" && "$CAN_USE_IBUS" == "true" ]] && \
+     is_gnome_shell_desktop "$DESKTOP" && \
+     proc_running "$TARGET_UID" "ibus-daemon" && \
+     ! proc_running "$TARGET_UID" "fcitx5" && \
+     ! proc_running "$TARGET_UID" "fcitx" && \
+     ! proc_running "$TARGET_UID" "kime"; then
+    RECOMMENDED_IME="ibus"
+    GNOME_IBUS_RECOMMENDED="true"
+  fi
+  SELECTED_IME="${CLI_IME:-$RECOMMENDED_IME}"
   if [[ "$FAMILY" == "mandriva-family" ]]; then
     MANDRIVA_PKG_MGR=$(detect_mandriva_pkg_mgr)
   fi

@@ -5,7 +5,7 @@
 
 set -eu
 
-SCRIPT_VERSION="2.0.0"
+SCRIPT_VERSION="2.0.1"
 LOG_FILE="/var/log/install-hangul-nura-linux.log"
 
 LOG_ENABLED=false

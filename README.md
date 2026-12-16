@@ -19,8 +19,8 @@ sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh
 
 > *기존 방식(`curl -fsSL https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh | sudo bash`)도 그대로 지원됩니다.*
 
-> 🛡️ **실행 전 변경 내역 확인**: 스크립트는 시스템을 먼저 조사해 감지된 환경(OS·데스크톱·기존 입력기)과 권장 입력기(`fcitx5-hangul`, RHEL 계열·Solus는 `ibus-hangul`), 설치/수정할 패키지·설정 파일을 출력한 뒤 `[y/N/ibus]`(또는 `[y/N]`) 확인을 받습니다.
-> * IBus를 원하시면 확인 프롬프트에서 **`ibus`** 를 입력하거나 `--ibus` 옵션(`... | sh -s -- --ibus`)으로 바로 전환할 수 있습니다.
+> 🛡️ **실행 전 변경 내역 확인**: 스크립트는 시스템을 먼저 조사해 감지된 환경(OS·데스크톱·기존 입력기)과 권장 입력기(`fcitx5-hangul`, 단 `ibus-daemon`이 실행 중인 GNOME 환경 및 RHEL 계열·Solus·Guix·antiX는 `ibus-hangul`), 설치/수정할 패키지·설정 파일을 출력한 뒤 `[y/N/ibus]`(또는 `[y/N/fcitx5]` 등) 확인을 받습니다.
+> * 원하는 입력기가 있다면 확인 프롬프트에서 **`ibus`** / **`fcitx5`** / **`kime`** 를 입력하거나 `--ibus` / `--fcitx5` / `--kime` 옵션(`... | sh -s -- --fcitx5`)으로 바로 전환할 수 있습니다.
 > * 무인 실행 시에는 `-s -- --yes`(로컬 실행 시 `--yes` 또는 `-y`) 옵션을 추가하세요.
 
 ### 설치 완료 후
@@ -195,7 +195,7 @@ sudo bash install.sh
 ## 🏗️ 아키텍처 및 패밀리별 구현 참고
 
 * **`index.html` & `js/{data,templates,app}.js`**: 빌드 도구 없는 정적 HTML + 모듈형 JS 웹 생성기 (한국어/영어 다국어 지원, `DISTRO_DATA` 및 `SCRIPT_TEMPLATES` 내장)
-* **`install.sh`**: 18개 배포판 패밀리를 자동 감지하고 권장 입력기(`fcitx5-hangul` / RHEL·Solus: `ibus-hangul`) 및 선택적 `ibus` 전환을 지원하는 만능 올인원 스크립트
+* **`install.sh`**: 18개 배포판 패밀리를 자동 감지하고 권장 입력기(`fcitx5-hangul` / `ibus-daemon` 실행 중 GNOME·RHEL·Solus·Guix·antiX: `ibus-hangul`) 및 선택적 `fcitx5`/`ibus`/`kime` 전환을 지원하는 만능 올인원 스크립트
 * **`generate_scripts.js` & `scripts/`**: `js/data.js`·`js/templates.js`를 기반으로 `scripts/<family>/` 아래 200개 배포판별 `.sh` / `.nix` / `.scm` 파일을 일괄 생성
 
 <details>
