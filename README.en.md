@@ -122,6 +122,9 @@ Distributions and desktop environments directly installed, tested, and refined i
 * **Solus** (Budgie)
 * **Guix Linux-libre** (GNOME) (Declarative)
 * **Xubuntu** (Xfce)
+* **Linux Lite** (Xfce)
+* **Ubuntu** (GNOME)
+* **Debian** (KDE / GNOME)
 
 ### ⚠️ Not Recommended / Unsupported (Built-in IME Provided)
 * **Q4OS**

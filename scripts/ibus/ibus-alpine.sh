@@ -5,11 +5,12 @@
 
 set -eu
 
-SCRIPT_VERSION="2.0.1"
+SCRIPT_VERSION="2.0.2"
 LOG_FILE="/var/log/install-ibus-alpine.log"
 
 LOG_ENABLED=false
 AUTO_YES=false
+GNOME_KIMPANEL_STATUS=""
 LANG_OVERRIDE=""
 for _pf_arg in "$@"; do
   case "$_pf_arg" in

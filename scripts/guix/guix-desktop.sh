@@ -4,11 +4,12 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.1"
+SCRIPT_VERSION="2.0.2"
 LOG_FILE="/var/log/install-hangul-guix-desktop.log"
 
 LOG_ENABLED=false
 AUTO_YES=false
+GNOME_KIMPANEL_STATUS=""
 for _arg in "$@"; do
   case "$_arg" in
     -y|--yes) AUTO_YES=true ;;

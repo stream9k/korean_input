@@ -121,6 +121,9 @@ sh -c 'U=https://raw.githubusercontent.com/stream9k/korean_input/main/install.sh
 * **Solus** (Budgie)
 * **Guix Linux-libre** (GNOME) (선언형으로 적용)
 * **Xubuntu** (Xfce)
+* **Linux Lite** (Xfce)
+* **Ubuntu** (GNOME)
+* **Debian** (KDE / GNOME)
 
 ### ⚠️ 스크립트 미적용 / 미지원 (권장 자체 입력기 존재)
 * **Q4OS**

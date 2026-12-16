@@ -5,11 +5,12 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.1"
+SCRIPT_VERSION="2.0.2"
 LOG_FILE="/var/log/install-hangul-sparky-xfce.log"
 
 LOG_ENABLED=false
 AUTO_YES=false
+GNOME_KIMPANEL_STATUS=""
 for _arg in "$@"; do
   case "$_arg" in
     -y|--yes) AUTO_YES=true ;;
@@ -919,6 +920,137 @@ append_kde_cfg_line() {
   printf '%s' "$_out"
 }
 
+is_gnome_shell_desktop() {
+  local _d="${1,,}"
+  [[ "$_d" == *"gnome"* && "$_d" != *"budgie"* && "$_d" != *"flashback"* && "$_d" != *"cinnamon"* && "$_d" != *"mate"* && "$_d" != *"cosmic"* ]]
+}
+
+append_gnome_kimpanel_pkg_line() {
+  local _desktop="$1"
+  local _pkg="$2"
+  local _has_repo="${3:-false}"
+  if is_gnome_shell_desktop "$_desktop" && [[ "$_has_repo" == "true" ]]; then
+    printf '%s\n   - GNOME 상단바 확장(저장소 제공 시): gnome-shell-extension-kimpanel' "$_pkg"
+  else
+    printf '%s' "$_pkg"
+  fi
+}
+
+append_gnome_kimpanel_cfg_line() {
+  local _desktop="$1"
+  local _cfg="$2"
+  local _has_repo="${3:-false}"
+  if is_gnome_shell_desktop "$_desktop"; then
+    if [[ "$_has_repo" == "true" ]]; then
+      printf "%s\n   - GNOME Shell 확장 활성화(gsettings): org.gnome.shell enabled-extensions에 'kimpanel@kde.org' 추가" "$_cfg"
+    else
+      printf "%s\n   - GNOME Shell 확장 확인: 'kimpanel@kde.org' 설치되어 있으면 자동 활성화 (미설치 시 수동 설치 안내)" "$_cfg"
+    fi
+  else
+    printf '%s' "$_cfg"
+  fi
+}
+
+print_gnome_kimpanel_status_line() {
+  if [[ "${GNOME_KIMPANEL_STATUS:-}" == "enabled" ]]; then
+    echo " 🖥️  GNOME 상단바 확장(Input Method Panel / kimpanel@kde.org) 자동 활성화 완료 (미표시 시 확장 앱 확인)"
+  elif [[ "${GNOME_KIMPANEL_STATUS:-}" == "not-available" ]]; then
+    echo " 💡 GNOME 상단바 한/영 아이콘 표시: 확장 관리자(Extension Manager) 또는 extensions.gnome.org 에서 'Input Method Panel' (kimpanel) 설치 권장"
+  fi
+}
+
+configure_gnome_kimpanel_extension() {
+  local _family="$1"
+  local _user="$2"
+  local _uid="$3"
+  local _home="$4"
+  local _desktop="${5:-${DESKTOP:-}}"
+
+  is_gnome_shell_desktop "$_desktop" || return 0
+
+  local _ext_uuid="kimpanel@kde.org"
+  local _ext_installed="false"
+  if [[ -d "/usr/share/gnome-shell/extensions/$_ext_uuid" || -d "$_home/.local/share/gnome-shell/extensions/$_ext_uuid" ]]; then
+    _ext_installed="true"
+  fi
+
+  if [[ "$_ext_installed" != "true" ]]; then
+    case "$_family" in
+      debian|debian-family)
+        if command -v apt-cache >/dev/null 2>&1 && apt-cache show gnome-shell-extension-kimpanel >/dev/null 2>&1; then
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gnome-shell-extension-kimpanel 2>/dev/null || true
+          [[ -d "/usr/share/gnome-shell/extensions/$_ext_uuid" ]] && _ext_installed="true"
+        fi
+        ;;
+      fedora)
+        if command -v dnf >/dev/null 2>&1 && dnf -q info gnome-shell-extension-kimpanel >/dev/null 2>&1; then
+          dnf install -y -q gnome-shell-extension-kimpanel 2>/dev/null || true
+          [[ -d "/usr/share/gnome-shell/extensions/$_ext_uuid" ]] && _ext_installed="true"
+        fi
+        ;;
+      rhel)
+        if command -v dnf >/dev/null 2>&1 && dnf -q info gnome-shell-extension-kimpanel >/dev/null 2>&1; then
+          dnf install -y -q gnome-shell-extension-kimpanel 2>/dev/null || true
+          [[ -d "/usr/share/gnome-shell/extensions/$_ext_uuid" ]] && _ext_installed="true"
+        fi
+        ;;
+      fedora-atomic)
+        if command -v rpm-ostree >/dev/null 2>&1; then
+          if rpm-ostree install --idempotent --allow-inactive gnome-shell-extension-kimpanel >/dev/null 2>&1; then
+            _ext_installed="true"
+          fi
+        fi
+        ;;
+      vanilla)
+        if command -v abroot >/dev/null 2>&1; then
+          if abroot pkg add gnome-shell-extension-kimpanel >/dev/null 2>&1; then
+            _ext_installed="true"
+          fi
+        fi
+        ;;
+    esac
+  fi
+
+  if [[ "$_ext_installed" == "true" ]]; then
+    local _cur_en="" _new_en="" _cur_dis="" _new_dis=""
+    _cur_en=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.shell enabled-extensions 2>/dev/null || true)
+    _cur_en=$(printf '%s' "$_cur_en" | tr -d '\r\n')
+    if [[ -n "$_cur_en" ]]; then
+      if [[ "$_cur_en" != *"'$_ext_uuid'"* ]]; then
+        if [[ "$_cur_en" == "@as []" || "$_cur_en" == "[]" ]]; then
+          _new_en="['$_ext_uuid']"
+        elif [[ "$_cur_en" == *"["*"]" ]]; then
+          _new_en="${_cur_en%]}, '$_ext_uuid']"
+        fi
+        if [[ -n "$_new_en" ]]; then
+          run_user_gsettings "$_user" "$_uid" "$_home" set org.gnome.shell enabled-extensions "$_new_en" 2>/dev/null || true
+        fi
+      fi
+    fi
+
+    _cur_dis=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.shell disabled-extensions 2>/dev/null || true)
+    _cur_dis=$(printf '%s' "$_cur_dis" | tr -d '\r\n')
+    if [[ "$_cur_dis" == *"'$_ext_uuid'"* ]]; then
+      _new_dis=$(printf '%s\n' "$_cur_dis" | sed -E \
+        -e "s/,[[:space:]]*'kimpanel@kde\\.org'//g" \
+        -e "s/'kimpanel@kde\\.org'[[:space:]]*,[[:space:]]*//g" \
+        -e "s/'kimpanel@kde\\.org'//g")
+      [[ -z "$_new_dis" || "$_new_dis" == "[]" || "$_new_dis" == "@as []" ]] && _new_dis="[]"
+      run_user_gsettings "$_user" "$_uid" "$_home" set org.gnome.shell disabled-extensions "$_new_dis" 2>/dev/null || true
+    fi
+
+    if command -v gnome-extensions >/dev/null 2>&1; then
+      run_as_user_sh "$_user" "gnome-extensions enable '$_ext_uuid' >/dev/null 2>&1 || true" 2>/dev/null || true
+    fi
+
+    GNOME_KIMPANEL_STATUS="enabled"
+    ok "GNOME 상단바 확장(Input Method Panel / kimpanel@kde.org) 설치 및 활성화 완료"
+  else
+    GNOME_KIMPANEL_STATUS="not-available"
+    info "GNOME 안내: 공식 저장소에 gnome-shell-extension-kimpanel이 없어 건너뛰었습니다 (상단바 한/영 아이콘 표시를 원하면 확장 관리자에서 'Input Method Panel' 설치 권장)"
+  fi
+}
+
 append_fcitx5_overwrite_warn() {
   local _home="$1"
   local _base="${2:-}"
@@ -1128,6 +1260,8 @@ main() {
   local _pkg_summary="   - apt-get update 후 레거시 fcitx(4.x) 제거 및 autoremove --purge\n   - apt-get install: fcitx5, fcitx5-hangul, fcitx5-config-qt,\n     fcitx5-frontend-gtk3/gtk4/qt5/qt6, fonts-noto-cjk"
   local _cfg_summary="   - im-config -n fcitx5 적용 및 데스크톱 단축키 충돌 해제(gsettings)\n   - $TARGET_HOME/.config/fcitx5/{profile,config}$_ow_note\n   - $TARGET_HOME/.config/environment.d/fcitx5.conf, /etc/environment, $TARGET_HOME/.xsessionrc\n   - $TARGET_HOME/.config/autostart/fcitx5.desktop 및 첫 로그인 1회 안내 등록"
   _cfg_summary=$(append_kde_cfg_line "$_kde_will" "$TARGET_HOME" "$_cfg_summary" "$_kde6_wayland")
+  _pkg_summary=$(append_gnome_kimpanel_pkg_line "$DESKTOP" "$_pkg_summary" "true")
+  _cfg_summary=$(append_gnome_kimpanel_cfg_line "$DESKTOP" "$_cfg_summary" "true")
   local _extra_warn=" ⚠️  참고: 기존 fcitx 4.x 패키지 및 미사용 의존성(autoremove)이 제거됩니다."
   _extra_warn=$(append_fcitx5_overwrite_warn "$TARGET_HOME" "$_extra_warn")
   _extra_warn=$(append_conflict_ime_warn "fcitx5" "$EXISTING_IME" "$_extra_warn" "$DESKTOP")
@@ -1439,22 +1573,30 @@ exec-once = fcitx5 -d" "false"
     ok "KDE Plasma 가상 키보드(Fcitx 5) 자동 설정 완료 ($_fcitx5_desktop)"
   fi
 
+  configure_gnome_kimpanel_extension "debian-family" "$USER" "$TARGET_UID" "$TARGET_HOME" "$DESKTOP"
 
   # 재부팅/재로그인 후 1회성 안내 팝업 자동시작 등록 (표시 후 자폭)
   local GUIDE_DIR="$TARGET_HOME/.local/bin"
   local GUIDE_BIN="$GUIDE_DIR/hangul-first-login-guide.sh"
   local GUIDE_DESK="$TARGET_HOME/.config/autostart/hangul-first-login-guide.desktop"
+  local _guide_gnome_tip=""
+  if [[ "${GNOME_KIMPANEL_STATUS:-}" == "enabled" ]]; then
+    _guide_gnome_tip="🖥️  GNOME 상단바 한/영 아이콘용 확장(Input Method Panel / kimpanel@kde.org) 자동 활성화됨 (미표시 시 확장 앱 확인)\n\n"
+  elif [[ "${GNOME_KIMPANEL_STATUS:-}" == "not-available" ]]; then
+    _guide_gnome_tip="💡 GNOME 상단바 한/영 아이콘 표시: 확장 관리자(Extension Manager) 또는 extensions.gnome.org 에서 'Input Method Panel' (kimpanel) 설치 권장\n\n"
+  fi
   mkdir -p "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
 
   {
     printf '#!/bin/sh\n'
     printf 'LOG_PATH="%s"\n' "$LOG_FILE"
+    printf 'GNOME_KIMPANEL_TIP="%b"\n' "$_guide_gnome_tip"
     cat <<'GUIDE_EOF'
 sleep 2
 TITLE="리눅스 한글 입력기 안내"
 MSG="🎉 SparkyLinux 한글 입력기 설정이 완료되었습니다!
 
-⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
+${GNOME_KIMPANEL_TIP}⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
 💡 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R) 등록 가능
 ⚙️  설정: fcitx5-configtool | 진단: fcitx5-diagnose
 📝 로그: $LOG_PATH
@@ -1557,6 +1699,7 @@ exec-once = $_ex_g" "false"
   echo
   echo "============================================================"
   echo " 🎉 설치 완료! 로그아웃 후 다시 로그인하세요."
+  print_gnome_kimpanel_status_line
   echo " 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space 로 전환"
   echo " 설정: fcitx5-configtool"
   echo " 로그: $LOG_FILE"

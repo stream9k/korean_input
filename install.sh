@@ -205,7 +205,7 @@ fi
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.1"
+SCRIPT_VERSION="2.0.2"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
@@ -215,6 +215,7 @@ CLI_IME=""
 RECOMMENDED_IME=""
 IS_ANTIX="false"
 GNOME_IBUS_RECOMMENDED="false"
+GNOME_KIMPANEL_STATUS=""
 SELECTED_IME=""
 CAN_USE_FCITX5="false"
 CAN_USE_IBUS="false"
@@ -1180,6 +1181,23 @@ print_preflight_summary_and_confirm() {
         cfg_summary+="\n"$(msg \
           "   - Cutefish Wayland 안전 모드: $target_home/.config/cutefish/compositor.conf ([InputMethod] inputMethod=org.fcitx.Fcitx5.desktop) 설정, 중복 autostart/im-config 방지(im-config -n none) 및 XMODIFIERS=@im=fcitx만 적용" \
           "   - Cutefish Wayland safe mode: set $target_home/.config/cutefish/compositor.conf ([InputMethod] inputMethod=org.fcitx.Fcitx5.desktop), skip conflicting autostart/im-config (im-config -n none), and set XMODIFIERS=@im=fcitx only")
+      fi
+      if is_gnome_shell_desktop "$desktop"; then
+        case "$family" in
+          debian-family|fedora|fedora-atomic|vanilla)
+            pkg_summary+="\n"$(msg \
+              "   - GNOME 상단바 확장(저장소 제공 시): gnome-shell-extension-kimpanel" \
+              "   - GNOME top-bar extension (if available in repo): gnome-shell-extension-kimpanel")
+            cfg_summary+="\n"$(msg \
+              "   - GNOME Shell 확장 활성화(gsettings): org.gnome.shell enabled-extensions에 'kimpanel@kde.org' 추가" \
+              "   - Enable GNOME Shell extension (gsettings): add 'kimpanel@kde.org' to org.gnome.shell enabled-extensions")
+            ;;
+          *)
+            cfg_summary+="\n"$(msg \
+              "   - GNOME Shell 확장 확인: 'kimpanel@kde.org' 설치되어 있으면 자동 활성화 (미설치 시 수동 설치 안내)" \
+              "   - Check GNOME Shell extension: auto-enable 'kimpanel@kde.org' if installed (otherwise show manual tip)")
+            ;;
+        esac
       fi
 
       if [[ -f "$target_home/.config/fcitx5/profile" || -f "$target_home/.config/fcitx5/config" ]]; then
@@ -2522,6 +2540,11 @@ register_first_login_guide() {
       msg+="${ICO_KEY} 전환 단축키: Ctrl+Space 또는 한/영 키\n"
       msg+="${ICO_CFG} 설정: ibus-setup (GNOME: 설정 → 키보드 → 입력 소스)\n"
     else
+      if [[ "${GNOME_KIMPANEL_STATUS:-}" == "enabled" ]]; then
+        msg+="${ICO_MON} GNOME 상단바 한/영 아이콘용 확장(Input Method Panel / kimpanel@kde.org) 자동 활성화됨 (미표시 시 확장 앱 확인)\n"
+      elif [[ "${GNOME_KIMPANEL_STATUS:-}" == "not-available" ]]; then
+        msg+="${ICO_TIP} GNOME 상단바 한/영 아이콘 표시: 확장 관리자(Extension Manager) 또는 extensions.gnome.org 에서 'Input Method Panel' (kimpanel) 설치 권장\n"
+      fi
       msg+="${ICO_KEY} 전환 단축키: 한/영 키, Ctrl+Space\n"
       msg+="${ICO_TIP} 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R) 등록 가능\n"
       msg+="   (Firefox 메뉴와 Alt키 충돌 시: 설정→키보드→키바인딩→키보드옵션에서 '오른쪽 ALT를 한/영키로 만들기' 체크)\n"
@@ -2540,6 +2563,11 @@ register_first_login_guide() {
       msg+="${ICO_KEY} Toggle: Ctrl+Space or Hangul key\n"
       msg+="${ICO_CFG} Config: ibus-setup (GNOME: Settings -> Keyboard -> Input Sources)\n"
     else
+      if [[ "${GNOME_KIMPANEL_STATUS:-}" == "enabled" ]]; then
+        msg+="${ICO_MON} GNOME top-bar extension (Input Method Panel / kimpanel@kde.org) auto-enabled (if missing, check the Extensions app)\n"
+      elif [[ "${GNOME_KIMPANEL_STATUS:-}" == "not-available" ]]; then
+        msg+="${ICO_TIP} GNOME top-bar IME indicator: install 'Input Method Panel' (kimpanel) via Extension Manager or extensions.gnome.org\n"
+      fi
       msg+="${ICO_KEY} Toggle keys: Hangul key, Ctrl+Space\n"
       msg+="${ICO_TIP} US Keyboard tip: You can bind Right Alt (Alt_R) in fcitx5-configtool\n"
       msg+="${ICO_CFG} Config: fcitx5-configtool | Diagnose: fcitx5-diagnose\n"
@@ -2715,6 +2743,92 @@ configure_cutefish_input_method() {
   fi
 
   ok "$(msg "Cutefish Wayland 컴포지터 입력기 설정 완료 ($cf_desktop)" "Configured Cutefish Wayland compositor input method ($cf_desktop)")"
+}
+
+configure_gnome_kimpanel_extension() {
+  local family="$1"
+  local target_user="$2"
+  local target_uid="$3"
+  local target_home="$4"
+  local desktop="${5:-${DESKTOP:-}}"
+
+  is_gnome_shell_desktop "$desktop" || return 0
+
+  local ext_uuid="kimpanel@kde.org"
+  local ext_installed="false"
+  if [[ -d "/usr/share/gnome-shell/extensions/$ext_uuid" || -d "$target_home/.local/share/gnome-shell/extensions/$ext_uuid" ]]; then
+    ext_installed="true"
+  fi
+
+  if [[ "$ext_installed" != "true" ]]; then
+    case "$family" in
+      debian-family)
+        if command -v apt-cache >/dev/null 2>&1 && apt-cache show gnome-shell-extension-kimpanel >/dev/null 2>&1; then
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gnome-shell-extension-kimpanel 2>/dev/null || true
+          [[ -d "/usr/share/gnome-shell/extensions/$ext_uuid" ]] && ext_installed="true"
+        fi
+        ;;
+      fedora)
+        if command -v dnf >/dev/null 2>&1 && dnf -q info gnome-shell-extension-kimpanel >/dev/null 2>&1; then
+          dnf install -y -q gnome-shell-extension-kimpanel 2>/dev/null || true
+          [[ -d "/usr/share/gnome-shell/extensions/$ext_uuid" ]] && ext_installed="true"
+        fi
+        ;;
+      fedora-atomic)
+        if command -v rpm-ostree >/dev/null 2>&1; then
+          if rpm-ostree install --idempotent --allow-inactive gnome-shell-extension-kimpanel >/dev/null 2>&1; then
+            ext_installed="true"
+          fi
+        fi
+        ;;
+      vanilla)
+        if command -v abroot >/dev/null 2>&1; then
+          if abroot pkg add gnome-shell-extension-kimpanel >/dev/null 2>&1; then
+            ext_installed="true"
+          fi
+        fi
+        ;;
+    esac
+  fi
+
+  if [[ "$ext_installed" == "true" ]]; then
+    local cur_en="" new_en="" cur_dis="" new_dis=""
+    cur_en=$(run_user_gsettings "$target_user" "$target_uid" "$target_home" get org.gnome.shell enabled-extensions 2>/dev/null || true)
+    cur_en=$(printf '%s' "$cur_en" | tr -d '\r\n')
+    if [[ -n "$cur_en" ]]; then
+      if [[ "$cur_en" != *"'$ext_uuid'"* ]]; then
+        if [[ "$cur_en" == "@as []" || "$cur_en" == "[]" ]]; then
+          new_en="['$ext_uuid']"
+        elif [[ "$cur_en" == *"["*"]" ]]; then
+          new_en="${cur_en%]}, '$ext_uuid']"
+        fi
+        if [[ -n "$new_en" ]]; then
+          run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.gnome.shell enabled-extensions "$new_en" 2>/dev/null || true
+        fi
+      fi
+    fi
+
+    cur_dis=$(run_user_gsettings "$target_user" "$target_uid" "$target_home" get org.gnome.shell disabled-extensions 2>/dev/null || true)
+    cur_dis=$(printf '%s' "$cur_dis" | tr -d '\r\n')
+    if [[ "$cur_dis" == *"'$ext_uuid'"* ]]; then
+      new_dis=$(printf '%s\n' "$cur_dis" | sed -E \
+        -e "s/,[[:space:]]*'kimpanel@kde\\.org'//g" \
+        -e "s/'kimpanel@kde\\.org'[[:space:]]*,[[:space:]]*//g" \
+        -e "s/'kimpanel@kde\\.org'//g")
+      [[ -z "$new_dis" || "$new_dis" == "[]" || "$new_dis" == "@as []" ]] && new_dis="[]"
+      run_user_gsettings "$target_user" "$target_uid" "$target_home" set org.gnome.shell disabled-extensions "$new_dis" 2>/dev/null || true
+    fi
+
+    if command -v gnome-extensions >/dev/null 2>&1; then
+      run_as_user_sh "$target_user" "gnome-extensions enable '$ext_uuid' >/dev/null 2>&1 || true" 2>/dev/null || true
+    fi
+
+    GNOME_KIMPANEL_STATUS="enabled"
+    ok "$(msg "GNOME 상단바 확장(Input Method Panel / kimpanel@kde.org) 설치 및 활성화 완료" "GNOME top-bar extension (Input Method Panel / kimpanel@kde.org) installed & enabled")"
+  else
+    GNOME_KIMPANEL_STATUS="not-available"
+    info "$(msg "GNOME 안내: 공식 저장소에 gnome-shell-extension-kimpanel이 없어 건너뛰었습니다 (상단바 한/영 아이콘 표시를 원하면 확장 관리자에서 'Input Method Panel' 설치 권장)" "GNOME Note: gnome-shell-extension-kimpanel is not in official repos (to show top-bar IME indicator, install 'Input Method Panel' via Extension Manager)")"
+  fi
 }
 
 write_env_etc_and_envd() {
@@ -4471,6 +4585,9 @@ EOF
   if [[ "$SELECTED_IME" != "ibus" ]]; then
     configure_kde_virtual_keyboard "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$TARGET_USER" "$DESKTOP"
     configure_cutefish_input_method "fcitx5" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$TARGET_USER" "$SESSION_TYPE" "$DESKTOP"
+    if [[ "$SELECTED_IME" == "fcitx5" ]]; then
+      configure_gnome_kimpanel_extension "$FAMILY" "$TARGET_USER" "$TARGET_UID" "$TARGET_HOME" "$DESKTOP"
+    fi
     if [[ "$need_reboot" != "true" && "${CUTEFISH_WAYLAND:-false}" != "true" && -S "/run/user/$TARGET_UID/bus" ]] && \
        [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]] && \
        command -v fcitx5 >/dev/null 2>&1 && ! proc_running "$TARGET_UID" "fcitx5"; then
@@ -4505,6 +4622,11 @@ EOF
       if [[ "$DESKTOP" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]]; then
         echo " ${ICO_MON} KDE Plasma 가상 키보드(Fcitx 5) 자동 설정 완료 (미적용 시: 시스템 설정 → 입력 장치 → 가상 키보드 확인)"
       fi
+      if [[ "${GNOME_KIMPANEL_STATUS:-}" == "enabled" ]]; then
+        echo " ${ICO_MON} GNOME 상단바 확장(Input Method Panel / kimpanel@kde.org) 자동 활성화 완료 (미표시 시 확장 앱 확인)"
+      elif [[ "${GNOME_KIMPANEL_STATUS:-}" == "not-available" ]]; then
+        echo " ${ICO_TIP} GNOME 상단바 한/영 아이콘 표시: 확장 관리자(Extension Manager) 또는 extensions.gnome.org 에서 'Input Method Panel' (kimpanel) 설치 권장"
+      fi
       echo " ${ICO_KEY} 전환: 한/영 키, Ctrl+Space"
       echo " ${ICO_TIP} 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R)를 전환키로 추가할 수 있습니다."
       echo "    (Firefox 메뉴바와 충돌 시: 설정 → 키보드 → 키바인딩 → 키보드 옵션에서 '오른쪽 ALT를 한/영키로 만들기' 체크)"
@@ -4528,6 +4650,11 @@ EOF
     else
       if [[ "$DESKTOP" =~ [Kk][Dd][Ee]|[Pp][Ll][Aa][Ss][Mm][Aa] ]]; then
         echo " ${ICO_MON} KDE Plasma Virtual Keyboard (Fcitx 5) auto-configured (if inactive, check System Settings -> Input Devices -> Virtual Keyboard)"
+      fi
+      if [[ "${GNOME_KIMPANEL_STATUS:-}" == "enabled" ]]; then
+        echo " ${ICO_MON} GNOME top-bar extension (Input Method Panel / kimpanel@kde.org) auto-enabled (if missing, check the Extensions app)"
+      elif [[ "${GNOME_KIMPANEL_STATUS:-}" == "not-available" ]]; then
+        echo " ${ICO_TIP} GNOME top-bar IME indicator: install 'Input Method Panel' (kimpanel) via Extension Manager or extensions.gnome.org"
       fi
       echo " ${ICO_KEY} Toggle keys: Hangul key, Ctrl+Space"
       echo " ${ICO_TIP} US Keyboard tip: You can bind Right Alt (Alt_R) in 'fcitx5-configtool' -> Global Options."
