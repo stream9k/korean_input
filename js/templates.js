@@ -200,15 +200,23 @@ const KIME_POST_LOGIN_GUIDE_SNIPPET = (distroName, scriptId) => `
   local GUIDE_DIR="$TARGET_HOME/.local/bin"
   local GUIDE_BIN="$GUIDE_DIR/hangul-first-login-guide.sh"
   local GUIDE_DESK="$TARGET_HOME/.config/autostart/hangul-first-login-guide.desktop"
+  local _guide_gnome_kime_tip=""
+  if [[ "\${GNOME_APPINDICATOR_STATUS:-}" == "enabled" ]]; then
+    _guide_gnome_kime_tip="🖥️  GNOME 상단바 트레이 확장(AppIndicator / \${GNOME_APPINDICATOR_UUID:-appindicator}) 및 흰색 아이콘(icon_color: White) 자동 설정됨 (미표시 시 확장 앱 확인)\\n\\n"
+  elif [[ "\${GNOME_APPINDICATOR_STATUS:-}" == "not-available" ]]; then
+    _guide_gnome_kime_tip="💡 GNOME 상단바 한/영 아이콘 표시: 확장 관리자(Extension Manager) 또는 extensions.gnome.org 에서 'AppIndicator and KStatusNotifierItem Support' 설치 권장 (icon_color: White 적용됨)\\n\\n"
+  fi
   mkdir -p "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
 
-  cat > "$GUIDE_BIN" <<'GUIDE_EOF'
-#!/usr/bin/env bash
+  {
+    printf '#!/usr/bin/env bash\\n'
+    printf 'GNOME_APPINDICATOR_TIP="%b"\\n' "$_guide_gnome_kime_tip"
+    cat <<'GUIDE_EOF'
 sleep 2
 TITLE="리눅스 한글 입력기 안내"
 MSG="🎉 ${distroName} 한글 입력기 설정이 완료되었습니다!
 
-⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
+\${GNOME_APPINDICATOR_TIP}⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
 🖥️  KDE Wayland: 가상 키보드(kime 데몬) 선택 및 안전 환경변수 적용 (kime-check의 QT_IM_MODULE/GTK_IM_MODULE 경고는 정상)
 ⚙️  설정: ~/.config/kime/config.yaml (샘플: /usr/share/doc/kime/default_config.yaml)
 🩺 진단: kime-check
@@ -227,6 +235,7 @@ fi
 rm -f "$HOME/.config/autostart/hangul-first-login-guide.desktop"
 rm -f "$0"
 GUIDE_EOF
+  } > "$GUIDE_BIN"
   chmod +x "$GUIDE_BIN"
 
   cat > "$GUIDE_DESK" <<GUIDE_DSK_EOF
@@ -3280,7 +3289,7 @@ const SCRIPT_TEMPLATES = {
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3540,7 +3549,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3733,7 +3742,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -3930,7 +3939,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -4260,7 +4269,7 @@ ${step4Note}
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -4802,7 +4811,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="${getIbusLogFile(params.scriptId)}"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -5287,9 +5296,91 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-kime-${params.scriptId}.log"
+GNOME_APPINDICATOR_STATUS=""
+GNOME_APPINDICATOR_UUID=""
 ${PREFLIGHT_COMMON_BASH}
+
+configure_gnome_appindicator_extension() {
+  local _family="$1"
+  local _user="$2"
+  local _uid="$3"
+  local _home="$4"
+  local _desktop="\${5:-\${DESKTOP:-}}"
+
+  is_gnome_shell_desktop "$_desktop" || return 0
+
+  local _ext_uuid="" _cand
+  for _cand in ubuntu-appindicators@ubuntu.com appindicatorsupport@rgcjonas.gmail.com; do
+    if [[ -d "/usr/share/gnome-shell/extensions/$_cand" || -d "$_home/.local/share/gnome-shell/extensions/$_cand" ]]; then
+      _ext_uuid="$_cand"
+      break
+    fi
+  done
+
+  if [[ -z "$_ext_uuid" ]]; then
+    case "$_family" in
+      debian)
+        if command -v apt-cache >/dev/null 2>&1 && apt-cache show gnome-shell-extension-appindicator >/dev/null 2>&1; then
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends gnome-shell-extension-appindicator 2>/dev/null || true
+        fi
+        ;;
+      fedora|rhel)
+        if command -v dnf >/dev/null 2>&1 && dnf -q info gnome-shell-extension-appindicator >/dev/null 2>&1; then
+          dnf install -y -q gnome-shell-extension-appindicator 2>/dev/null || true
+        fi
+        ;;
+    esac
+    for _cand in ubuntu-appindicators@ubuntu.com appindicatorsupport@rgcjonas.gmail.com; do
+      if [[ -d "/usr/share/gnome-shell/extensions/$_cand" || -d "$_home/.local/share/gnome-shell/extensions/$_cand" ]]; then
+        _ext_uuid="$_cand"
+        break
+      fi
+    done
+  fi
+
+  if [[ -n "$_ext_uuid" ]]; then
+    local _cur_en="" _new_en="" _cur_dis="" _new_dis=""
+    _cur_en=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.shell enabled-extensions 2>/dev/null || true)
+    _cur_en=$(printf '%s' "$_cur_en" | tr -d '\\r\\n')
+    if [[ -n "$_cur_en" ]]; then
+      if [[ "$_cur_en" != *"'$_ext_uuid'"* ]]; then
+        if [[ "$_cur_en" == "@as []" || "$_cur_en" == "[]" ]]; then
+          _new_en="['$_ext_uuid']"
+        elif [[ "$_cur_en" == *"["*"]" ]]; then
+          _new_en="\${_cur_en%]}, '$_ext_uuid']"
+        fi
+        if [[ -n "$_new_en" ]]; then
+          run_user_gsettings "$_user" "$_uid" "$_home" set org.gnome.shell enabled-extensions "$_new_en" 2>/dev/null || true
+        fi
+      fi
+    fi
+
+    _cur_dis=$(run_user_gsettings "$_user" "$_uid" "$_home" get org.gnome.shell disabled-extensions 2>/dev/null || true)
+    _cur_dis=$(printf '%s' "$_cur_dis" | tr -d '\\r\\n')
+    if [[ "$_cur_dis" == *"'$_ext_uuid'"* ]]; then
+      local _ext_uuid_re="\${_ext_uuid//./\\\\.}"
+      _new_dis=$(printf '%s\\n' "$_cur_dis" | sed -E \\
+        -e "s/,[[:space:]]*'\${_ext_uuid_re}'//g" \\
+        -e "s/'\${_ext_uuid_re}'[[:space:]]*,[[:space:]]*//g" \\
+        -e "s/'\${_ext_uuid_re}'//g")
+      [[ -z "$_new_dis" || "$_new_dis" == "[]" || "$_new_dis" == "@as []" ]] && _new_dis="[]"
+      run_user_gsettings "$_user" "$_uid" "$_home" set org.gnome.shell disabled-extensions "$_new_dis" 2>/dev/null || true
+    fi
+
+    if command -v gnome-extensions >/dev/null 2>&1; then
+      run_as_user_sh "$_user" "gnome-extensions enable '$_ext_uuid' >/dev/null 2>&1 || true" 2>/dev/null || true
+    fi
+
+    GNOME_APPINDICATOR_STATUS="enabled"
+    GNOME_APPINDICATOR_UUID="$_ext_uuid"
+    ok "GNOME 상단바 트레이 확장(AppIndicator / $_ext_uuid) 활성화 완료"
+  else
+    GNOME_APPINDICATOR_STATUS="not-available"
+    info "GNOME 안내: 공식 저장소에 gnome-shell-extension-appindicator가 없어 건너뛰었습니다 (상단바 한/영 아이콘 표시를 원하면 확장 관리자에서 'AppIndicator and KStatusNotifierItem Support' 설치 권장)"
+  fi
+}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
 
 detect_user() {
@@ -6067,6 +6158,17 @@ main() {
   if [[ "$_kde_will" == "true" ]]; then
     _cfg_summary="\${_cfg_summary}\\n   - KDE Plasma 가상 키보드 설정: $TARGET_HOME/.config/kwinrc ([Wayland] InputMethod=/usr/share/applications/kime.desktop)"
   fi
+  if is_gnome_shell_desktop "$DESKTOP"; then
+    case "$_kime_family" in
+      debian|fedora|rhel)
+        _pkg_summary="\${_pkg_summary}\\n   - GNOME 상단바 트레이 확장(저장소 제공 시): gnome-shell-extension-appindicator"
+        _cfg_summary="\${_cfg_summary}\\n   - GNOME Shell AppIndicator 확장 활성화(gsettings) 및 kime 아이콘 흰색 설정(indicator.icon_color: White)"
+        ;;
+      *)
+        _cfg_summary="\${_cfg_summary}\\n   - GNOME Shell AppIndicator 확장 확인(설치 시 자동 활성화) 및 kime 아이콘 흰색 설정(indicator.icon_color: White)"
+        ;;
+    esac
+  fi
   _cfg_summary="\${_cfg_summary}\\n   - 첫 로그인 1회 안내 팝업 등록 ($TARGET_HOME/.local/bin/hangul-first-login-guide.sh)"
 
   _extra_warn=$(append_conflict_ime_warn "kime" "$EXISTING_IME" "$_extra_warn" "$DESKTOP")
@@ -6298,7 +6400,23 @@ engine:
         behavior: Commit
         result: ConsumeIfProcessed
 KIMECFG
+    if is_gnome_shell_desktop "$DESKTOP"; then
+      cat >> "$KIME_CFG" <<'KIMECFG_IND'
+indicator:
+  icon_color: White
+KIMECFG_IND
+    fi
     chown -R "$TARGET_UID:$TARGET_GID" "$(dirname "$KIME_CFG")"
+  elif is_gnome_shell_desktop "$DESKTOP" && ! grep -qE '^[[:space:]]*indicator:' "$KIME_CFG" 2>/dev/null; then
+    if [[ -s "$KIME_CFG" ]] && [[ -n "$(tail -c 1 "$KIME_CFG" 2>/dev/null | tr -d '\\n')" ]]; then
+      printf '\\n' >> "$KIME_CFG"
+    fi
+    cat >> "$KIME_CFG" <<'KIMECFG_IND'
+
+indicator:
+  icon_color: White
+KIMECFG_IND
+    chown "$TARGET_UID:$TARGET_GID" "$KIME_CFG" 2>/dev/null || true
   fi
 
   if [[ "$_use_kde6_wl_env" == "true" || "$_cutefish_wayland" == "true" ]]; then
@@ -6486,6 +6604,7 @@ EOF
     fi
 ${WM_IME_AUTOSTART_SNIPPET("kime", "kime")}
   fi
+  configure_gnome_appindicator_extension "$_kime_family" "$USER" "$TARGET_UID" "$TARGET_HOME" "$DESKTOP"
 ${KIME_POST_LOGIN_GUIDE_SNIPPET(params.distroName, params.scriptId)}
   echo
   echo "============================================================"
@@ -6496,6 +6615,11 @@ ${KIME_POST_LOGIN_GUIDE_SNIPPET(params.distroName, params.scriptId)}
     echo "              (안전 모드 적용됨: KWin 가상 키보드 사용을 위해 전역 QT_IM_MODULE/GTK_IM_MODULE 미설정 — kime-check 경고가 떠도 정상)"
   fi
   echo " GNOME Wayland: 재로그인·재부팅 후 kime-check 로 GTK_IM_MODULE/QT_IM_MODULE 적용 확인 (Mutter 한계로 GTK/Qt IM 모듈 앱 위주 동작)"
+  if [[ "\${GNOME_APPINDICATOR_STATUS:-}" == "enabled" ]]; then
+    echo " 🖥️  GNOME 상단바 트레이 확장(AppIndicator / \${GNOME_APPINDICATOR_UUID:-appindicator}) 및 흰색 아이콘(icon_color: White) 설정 완료 (미표시 시 확장 앱 확인)"
+  elif [[ "\${GNOME_APPINDICATOR_STATUS:-}" == "not-available" ]]; then
+    echo " 💡 GNOME 상단바 한/영 아이콘 표시: 확장 관리자(Extension Manager) 또는 extensions.gnome.org 에서 'AppIndicator and KStatusNotifierItem Support' 설치 권장 (icon_color: White 적용됨)"
+  fi
   echo " 전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space"
   echo " 진단: kime-check | 설정: ~/.config/kime/config.yaml (샘플: /usr/share/doc/kime/default_config.yaml)"
   echo " 로그: $LOG_FILE"
@@ -6514,7 +6638,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6671,7 +6795,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6848,7 +6972,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -6984,7 +7108,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -7155,7 +7279,7 @@ main "$@"
 
 set -eu
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="${logFile}"
 ${PREFLIGHT_COMMON_SH}
 SELECTED_IME="${defaultIme}"
@@ -7926,7 +8050,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="${getIbusLogFile(params.scriptId)}"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -8083,7 +8207,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -8263,7 +8387,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -8451,7 +8575,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -8620,7 +8744,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_COMMON_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }
@@ -8891,7 +9015,7 @@ main "$@"
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-${params.scriptId}.log"
 ${PREFLIGHT_GUIX_BASH}
 require_root() { [[ $EUID -eq 0 ]] || err "root 권한 필요: sudo bash $0"; }

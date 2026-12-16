@@ -205,7 +205,7 @@ fi
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
@@ -882,6 +882,23 @@ print_preflight_summary_and_confirm() {
         cfg_summary+="\n"$(msg \
           "   - Cutefish Wayland 입력기 자동 전환: $target_home/.config/cutefish/compositor.conf ([InputMethod] inputMethod=kime.desktop) 및 중복 autostart/im-config 정리" \
           "   - Cutefish Wayland input method: $target_home/.config/cutefish/compositor.conf ([InputMethod] inputMethod=kime.desktop) & duplicate autostart/im-config cleanup")
+      fi
+      if is_gnome_shell_desktop "$desktop"; then
+        case "$family" in
+          debian-family|fedora|rhel-family)
+            pkg_summary+="\n"$(msg \
+              "   - GNOME 상단바 트레이 확장(저장소 제공 시): gnome-shell-extension-appindicator" \
+              "   - GNOME top-bar tray extension (if available in repo): gnome-shell-extension-appindicator")
+            cfg_summary+="\n"$(msg \
+              "   - GNOME Shell AppIndicator 확장 활성화(gsettings) 및 kime 아이콘 흰색 설정(indicator.icon_color: White)" \
+              "   - Enable GNOME Shell AppIndicator extension (gsettings) & set white kime tray icon (indicator.icon_color: White)")
+            ;;
+          *)
+            cfg_summary+="\n"$(msg \
+              "   - GNOME Shell AppIndicator 확장 확인(설치 시 자동 활성화) 및 kime 아이콘 흰색 설정(indicator.icon_color: White)" \
+              "   - Check GNOME Shell AppIndicator extension (auto-enable if installed) & set white kime tray icon (indicator.icon_color: White)")
+            ;;
+        esac
       fi
     elif [[ "$SELECTED_IME" == "ibus" ]]; then
       case "$family" in

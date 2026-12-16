@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.2"
+SCRIPT_VERSION="2.0.3"
 LOG_FILE="/var/log/install-hangul-generic-arch-gnome.log"
 
 LOG_ENABLED=false
