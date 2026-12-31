@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.4"
+SCRIPT_VERSION="2.0.5"
 LOG_FILE="/var/log/install-hangul-arch-biglinux.log"
 
 LOG_ENABLED=false
@@ -1558,18 +1558,23 @@ EOF
   elif [[ "${GNOME_KIMPANEL_STATUS:-}" == "not-available" ]]; then
     _guide_gnome_tip="💡 GNOME 상단바 한/영 아이콘 표시: 확장 관리자(Extension Manager) 또는 extensions.gnome.org 에서 'Input Method Panel' (kimpanel) 설치 권장\n\n"
   fi
+  local _guide_fluxbox_tip=""
+  if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+    _guide_fluxbox_tip="ℹ️  Fluxbox 안내: Rofi 기반 시작 메뉴(MX Appfinder)는 런처 한계로 한글 직접 조합 미지원 (영문 검색 및 일반 앱 내 한글 입력은 정상 작동)\n\n"
+  fi
   mkdir -p "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
 
   {
     printf '#!/bin/sh\n'
     printf 'LOG_PATH="%s"\n' "$LOG_FILE"
     printf 'GNOME_KIMPANEL_TIP="%b"\n' "$_guide_gnome_tip"
+    printf 'FLUXBOX_TIP="%b"\n' "$_guide_fluxbox_tip"
     cat <<'GUIDE_EOF'
 sleep 2
 TITLE="리눅스 한글 입력기 안내"
 MSG="🎉 Arch Linux 한글 입력기 설정이 완료되었습니다!
 
-${GNOME_KIMPANEL_TIP}⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
+${GNOME_KIMPANEL_TIP}${FLUXBOX_TIP}⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
 💡 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R) 등록 가능
 ⚙️  설정: fcitx5-configtool | 진단: fcitx5-diagnose
 📝 로그: $LOG_PATH

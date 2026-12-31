@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.4"
+SCRIPT_VERSION="2.0.5"
 LOG_FILE="/var/log/install-hangul-ubuntu-unity.log"
 
 LOG_ENABLED=false
@@ -1265,6 +1265,10 @@ main() {
   local _extra_warn=" ⚠️  참고: 기존 fcitx 4.x 패키지 및 미사용 의존성(autoremove)이 제거됩니다."
   _extra_warn=$(append_fcitx5_overwrite_warn "$TARGET_HOME" "$_extra_warn")
   _extra_warn=$(append_conflict_ime_warn "fcitx5" "$EXISTING_IME" "$_extra_warn" "$DESKTOP")
+  if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+    local _fb_rofi_warn=" ℹ️  Fluxbox 안내: Rofi 기반 시작 메뉴(MX Appfinder)는 런처 자체 한계로 한글 직접 조합이 지원되지 않습니다 (영문 검색 및 터미널·파이어폭스 등 일반 앱은 정상 작동)."
+    _extra_warn="${_extra_warn:+${_extra_warn}\n}${_fb_rofi_warn}"
+  fi
 
   confirm_before_changes     "Ubuntu Ubuntu Unity"     "$OS_NAME" "$USER" "$TARGET_UID" "$TARGET_HOME"     "$DESKTOP" "$SESSION_TYPE" "$EXISTING_IME"     "$_pkg_summary" "$_cfg_summary" "$_extra_warn"
 
@@ -1621,18 +1625,23 @@ EOF
   elif [[ "${GNOME_KIMPANEL_STATUS:-}" == "not-available" ]]; then
     _guide_gnome_tip="💡 GNOME 상단바 한/영 아이콘 표시: 확장 관리자(Extension Manager) 또는 extensions.gnome.org 에서 'Input Method Panel' (kimpanel) 설치 권장\n\n"
   fi
+  local _guide_fluxbox_tip=""
+  if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+    _guide_fluxbox_tip="ℹ️  Fluxbox 안내: Rofi 기반 시작 메뉴(MX Appfinder)는 런처 한계로 한글 직접 조합 미지원 (영문 검색 및 일반 앱 내 한글 입력은 정상 작동)\n\n"
+  fi
   mkdir -p "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
 
   {
     printf '#!/bin/sh\n'
     printf 'LOG_PATH="%s"\n' "$LOG_FILE"
     printf 'GNOME_KIMPANEL_TIP="%b"\n' "$_guide_gnome_tip"
+    printf 'FLUXBOX_TIP="%b"\n' "$_guide_fluxbox_tip"
     cat <<'GUIDE_EOF'
 sleep 2
 TITLE="리눅스 한글 입력기 안내"
 MSG="🎉 Ubuntu 한글 입력기 설정이 완료되었습니다!
 
-${GNOME_KIMPANEL_TIP}⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
+${GNOME_KIMPANEL_TIP}${FLUXBOX_TIP}⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
 💡 영문 키보드 사용 시: fcitx5-configtool 에서 오른쪽 Alt(Alt_R) 등록 가능
 ⚙️  설정: fcitx5-configtool | 진단: fcitx5-diagnose
 📝 로그: $LOG_PATH
@@ -1738,6 +1747,9 @@ exec-once = $_ex_g" "false"
   print_gnome_kimpanel_status_line
   echo " 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space 로 전환"
   echo " 설정: fcitx5-configtool"
+  if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+    echo " ℹ️  Fluxbox 안내: Rofi 기반 시작 메뉴(MX Appfinder)는 런처 자체 한계로 한글 직접 조합이 지원되지 않습니다 (영문 검색 및 터미널·파이어폭스 등 일반 앱은 정상 작동)."
+  fi
   echo " 로그: $LOG_FILE"
   echo " 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
   echo "============================================================"

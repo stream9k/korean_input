@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.4"
+SCRIPT_VERSION="2.0.5"
 LOG_FILE="/var/log/install-kime-kime-arch.log"
 GNOME_APPINDICATOR_STATUS=""
 GNOME_APPINDICATOR_UUID=""
@@ -2110,6 +2110,10 @@ main() {
     local _gnome_warn=" ⚠️  참고: GNOME Wayland(Mutter)는 zwp_input_method_v2를 지원하지 않아 Wayland 네이티브/샌드박스 앱에서 kime 동작이 제한될 수 있습니다 (GTK/Qt IM 모듈 앱은 정상 동작, 참고: https://github.com/Riey/kime/issues/422)."
     _extra_warn="${_extra_warn}\n${_gnome_warn}"
   fi
+  if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+    local _fb_rofi_warn=" ℹ️  Fluxbox 안내: Rofi 기반 시작 메뉴(MX Appfinder)는 런처 자체 한계로 한글 직접 조합이 지원되지 않습니다 (영문 검색 및 터미널·파이어폭스 등 일반 앱은 정상 작동)."
+    _extra_warn="${_extra_warn:+${_extra_warn}\n}${_fb_rofi_warn}"
+  fi
 
   confirm_before_changes \
     "kime (Rust 기반 경량 입력기) Arch / Manjaro / Endeavour (AUR) (kime)" \
@@ -2640,17 +2644,22 @@ EOF
   elif [[ "${GNOME_APPINDICATOR_STATUS:-}" == "not-available" ]]; then
     _guide_gnome_kime_tip="💡 GNOME 상단바 한/영 아이콘 표시: 확장 관리자(Extension Manager) 또는 extensions.gnome.org 에서 'AppIndicator and KStatusNotifierItem Support' 설치 권장 (icon_color: White 적용됨)\n\n"
   fi
+  local _guide_fluxbox_tip=""
+  if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+    _guide_fluxbox_tip="ℹ️  Fluxbox 안내: Rofi 기반 시작 메뉴(MX Appfinder)는 런처 한계로 한글 직접 조합 미지원 (영문 검색 및 일반 앱 내 한글 입력은 정상 작동)\n\n"
+  fi
   mkdir -p "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
 
   {
     printf '#!/usr/bin/env bash\n'
     printf 'GNOME_APPINDICATOR_TIP="%b"\n' "$_guide_gnome_kime_tip"
+    printf 'FLUXBOX_TIP="%b"\n' "$_guide_fluxbox_tip"
     cat <<'GUIDE_EOF'
 sleep 2
 TITLE="리눅스 한글 입력기 안내"
 MSG="🎉 kime (Rust 기반 경량 입력기) 한글 입력기 설정이 완료되었습니다!
 
-${GNOME_APPINDICATOR_TIP}⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
+${GNOME_APPINDICATOR_TIP}${FLUXBOX_TIP}⌨️  전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space
 🖥️  KDE Wayland: 가상 키보드(kime 데몬) 선택 및 안전 환경변수 적용 (kime-check의 QT_IM_MODULE/GTK_IM_MODULE 경고는 정상)
 ⚙️  설정: ~/.config/kime/config.yaml (샘플: /usr/share/doc/kime/default_config.yaml)
 🩺 진단: kime-check
@@ -2767,6 +2776,9 @@ exec-once = $_ex_g" "false"
   fi
   echo " 전환: 한/영 키, 오른쪽 Alt(Alt_R), Ctrl+Space"
   echo " 진단: kime-check | 설정: ~/.config/kime/config.yaml (샘플: /usr/share/doc/kime/default_config.yaml)"
+  if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+    echo " ℹ️  Fluxbox 안내: Rofi 기반 시작 메뉴(MX Appfinder)는 런처 자체 한계로 한글 직접 조합이 지원되지 않습니다 (영문 검색 및 터미널·파이어폭스 등 일반 앱은 정상 작동)."
+  fi
   echo " 로그: $LOG_FILE"
   echo " 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
   echo "============================================================"

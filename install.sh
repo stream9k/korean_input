@@ -205,7 +205,7 @@ fi
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.4"
+SCRIPT_VERSION="2.0.5"
 LOG_FILE="/var/log/install-hangul-auto.log"
 LOG_ENABLED=false
 AUTO_YES=false
@@ -1268,6 +1268,15 @@ print_preflight_summary_and_confirm() {
       cfg_summary+="\n"$(msg \
         "   - Fluxbox 창 제목줄·메뉴 한글 깨짐(□□□) 방지: $target_home/.fluxbox/overlay 한글 폰트 자동 등록" \
         "   - Fluxbox titlebar/menu tofu-box prevention: auto-register Korean font in $target_home/.fluxbox/overlay")
+      local fluxbox_rofi_note
+      fluxbox_rofi_note=$(msg \
+        " ${ICO_INFO} Fluxbox 안내: Rofi 기반 시작 메뉴(MX Appfinder)는 런처 자체 한계로 한글 직접 조합이 지원되지 않습니다 (영문 검색 및 터미널·파이어폭스 등 일반 앱은 정상 작동)." \
+        " ${ICO_INFO} Fluxbox Note: Rofi-based start menus (e.g. MX Appfinder) do not support direct CJK IME composition due to upstream Rofi limitations (English search and normal apps like terminal/Firefox work fine).")
+      if [[ -n "$extra_warn" ]]; then
+        extra_warn+="\n$fluxbox_rofi_note"
+      else
+        extra_warn="$fluxbox_rofi_note"
+      fi
     fi
 
     echo
@@ -2594,12 +2603,18 @@ EOF
     echo " ${ICO_CFG} 사용자 설정: $home_scm | 로그인 화면(GDM) 설정: /etc/korean-fonts-config.scm (/etc/config.scm 원본 보존)"
     echo " ${ICO_ARROW} 재부팅(또는 재로그인)하면 로그인 화면 한글 폰트와 입력기가 모두 적용됩니다."
     echo " ${ICO_TIP} 이후 사용자 설정 재적용: guix home reconfigure ~/home.scm"
+    if [[ "${desktop,,}" == *"fluxbox"* || -d "$target_home/.fluxbox" ]]; then
+      echo " ${ICO_INFO} Fluxbox 안내: Rofi 기반 시작 메뉴(MX Appfinder)는 런처 자체 한계로 한글 직접 조합이 지원되지 않습니다 (영문 검색 및 일반 앱 내 한글 입력은 정상 작동)."
+    fi
     echo " ${ICO_LOG} 로그: $LOG_FILE"
   else
     echo " ${ICO_DONE} Guix declarative full auto-install complete! ($pretty_name / $selected_ime)"
     echo " ${ICO_CFG} User config: $home_scm | GDM config: /etc/korean-fonts-config.scm (/etc/config.scm preserved)"
     echo " ${ICO_ARROW} Reboot (or re-login) to activate both GDM Korean fonts and your Korean IME."
     echo " ${ICO_TIP} To re-apply user config later: guix home reconfigure ~/home.scm"
+    if [[ "${desktop,,}" == *"fluxbox"* || -d "$target_home/.fluxbox" ]]; then
+      echo " ${ICO_INFO} Fluxbox Note: Rofi-based start menus (MX Appfinder) do not support direct CJK composition (English search and normal apps work fine)."
+    fi
     echo " ${ICO_LOG} Log: $LOG_FILE"
   fi
   echo "============================================================"
@@ -2642,6 +2657,9 @@ register_first_login_guide() {
       msg+="   (Firefox 메뉴와 Alt키 충돌 시: 설정→키보드→키바인딩→키보드옵션에서 '오른쪽 ALT를 한/영키로 만들기' 체크)\n"
       msg+="${ICO_CFG} 설정: fcitx5-configtool | 진단: fcitx5-diagnose\n"
     fi
+    if [[ "${desktop,,}" == *"fluxbox"* || -d "$target_home/.fluxbox" ]]; then
+      msg+="${ICO_INFO} Fluxbox 안내: Rofi 기반 시작 메뉴(MX Appfinder)는 런처 한계로 한글 직접 조합 미지원 (영문 검색 및 일반 앱 내 한글 입력은 정상 작동)\n"
+    fi
     msg+="${ICO_LOG} 로그: $LOG_FILE\n"
     msg+="${ICO_SEARCH} 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증) 참고\n\n"
     msg+="(${ICO_TIP} 이 안내창은 재부팅 후 1회만 표시되며 자동으로 삭제됩니다.)"
@@ -2663,6 +2681,9 @@ register_first_login_guide() {
       msg+="${ICO_KEY} Toggle keys: Hangul key, Ctrl+Space\n"
       msg+="${ICO_TIP} US Keyboard tip: You can bind Right Alt (Alt_R) in fcitx5-configtool\n"
       msg+="${ICO_CFG} Config: fcitx5-configtool | Diagnose: fcitx5-diagnose\n"
+    fi
+    if [[ "${desktop,,}" == *"fluxbox"* || -d "$target_home/.fluxbox" ]]; then
+      msg+="${ICO_INFO} Fluxbox Note: Rofi-based start menus (MX Appfinder) do not support direct CJK composition (English search and normal apps work fine)\n"
     fi
     msg+="${ICO_LOG} Log: $LOG_FILE\n"
     msg+="${ICO_SEARCH} Troubleshooting: Refer to Step 3 (Post-Install Verification) at https://stream9k.github.io/korean_input/\n\n"
@@ -4813,6 +4834,9 @@ EOF
       echo " ${ICO_PIN} 로그인 화면(GDM) 한글 폰트는 'install.sh --gdm-fonts'로 언제든 자동 적용할 수 있습니다."
       echo " ${ICO_INFO} 선언적 설정 예시(Guix Home / config.scm): https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
     fi
+    if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+      echo " ${ICO_INFO} Fluxbox 안내: Rofi 기반 시작 메뉴(MX Appfinder)는 런처 자체 한계로 한글 직접 조합이 지원되지 않습니다 (영문 검색 및 일반 앱 내 한글 입력은 정상 작동)."
+    fi
     echo " ${ICO_LOG} 로그: $LOG_FILE"
     echo " ${ICO_SEARCH} 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증)를 참고하세요."
   else
@@ -4840,6 +4864,9 @@ EOF
     if [[ "$FAMILY" == "guix" ]]; then
       echo " ${ICO_PIN} For GDM login screen Korean fonts, you can run 'install.sh --gdm-fonts' anytime."
       echo " ${ICO_INFO} Declarative config example (Guix Home / config.scm): https://github.com/stream9k/korean_input/blob/main/scripts/guix/guix-declarative.scm"
+    fi
+    if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+      echo " ${ICO_INFO} Fluxbox Note: Rofi-based start menus (MX Appfinder) do not support direct CJK composition (English search and normal apps work fine)."
     fi
     echo " ${ICO_LOG} Log: $LOG_FILE"
     echo " ${ICO_SEARCH} Troubleshooting: If Korean input doesn't work, refer to Step 3 (Post-Install Verification) at https://stream9k.github.io/korean_input/"

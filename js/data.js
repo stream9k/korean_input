@@ -247,8 +247,8 @@ const DISTRO_DATA = {
         label: "MX Linux Fluxbox",
         status: "beta",
         notice: {
-          ko: "<strong>💡 MX Fluxbox 안내:</strong> 기본 시작 버튼 메뉴(<code>mxfb-appfinder</code>)는 <strong>Rofi</strong> 기반으로 런처 구조상 IBus·Fcitx5·XIM 등 CJK 입력기 조합을 지원하지 않습니다(터미널·파이어폭스 등 일반 앱은 정상 작동). 시작 메뉴 검색창에서도 한글을 입력하려면 시작 버튼 런처를 GTK3 기반 <code>xfce4-appfinder</code>로 변경하세요. 또한 창 제목줄 한글 깨짐(박스 표시) 방지를 위해 <code>~/.fluxbox/overlay</code> 한글 폰트 설정을 자동 적용합니다.",
-          en: "<strong>💡 MX Fluxbox Notice:</strong> The default start menu (<code>mxfb-appfinder</code>) is built on <strong>Rofi</strong>, which does not support CJK IME composition (IBus/Fcitx5/XIM) due to upstream Rofi limitations (normal apps like terminal/Firefox work fine). To type Korean in the launcher search bar, switch the start button launcher to GTK3-based <code>xfce4-appfinder</code>. This script also auto-configures Korean fonts in <code>~/.fluxbox/overlay</code> to prevent tofu boxes in Fluxbox window titlebars."
+          ko: "<strong>💡 MX Fluxbox 안내:</strong> 기본 시작 버튼 메뉴(<code>mxfb-appfinder</code>)는 <strong>Rofi</strong> 기반으로 런처 자체 한계상 IBus·Fcitx5·XIM 등 CJK 한글 조합이 지원되지 않습니다. 시작 메뉴에서는 영문 앱 이름으로 검색해 실행하시고, 터미널·파이어폭스 등 일반 앱에서는 한글 입력이 정상 작동합니다. 또한 창 제목줄 한글 깨짐(박스 표시) 방지를 위해 <code>~/.fluxbox/overlay</code> 한글 폰트 설정을 자동 적용합니다.",
+          en: "<strong>💡 MX Fluxbox Notice:</strong> The default start menu (<code>mxfb-appfinder</code>) is built on <strong>Rofi</strong>, which does not support direct CJK IME composition (IBus/Fcitx5/XIM) due to upstream Rofi limitations. Use English app names in the launcher search; Korean input works normally in apps like terminal and Firefox. This script also auto-configures Korean fonts in <code>~/.fluxbox/overlay</code> to prevent tofu boxes in Fluxbox window titlebars."
         }
       },
       antix: {

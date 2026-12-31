@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.4"
+SCRIPT_VERSION="2.0.5"
 LOG_FILE="/var/log/install-ibus-solus-gnome.log"
 
 LOG_ENABLED=false
@@ -1367,15 +1367,21 @@ EOF
   local GUIDE_DIR="$TARGET_HOME/.local/bin"
   local GUIDE_BIN="$GUIDE_DIR/hangul-first-login-guide.sh"
   local GUIDE_DESK="$TARGET_HOME/.config/autostart/hangul-first-login-guide.desktop"
+  local _guide_fluxbox_tip=""
+  if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+    _guide_fluxbox_tip="ℹ️  Fluxbox 안내: Rofi 기반 시작 메뉴(MX Appfinder)는 런처 한계로 한글 직접 조합 미지원 (영문 검색 및 일반 앱 내 한글 입력은 정상 작동)\n\n"
+  fi
   mkdir -p "$TARGET_HOME/.config/autostart" "$GUIDE_DIR"
 
-  cat > "$GUIDE_BIN" <<'GUIDE_EOF'
-#!/usr/bin/env bash
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf 'FLUXBOX_TIP="%b"\n' "$_guide_fluxbox_tip"
+    cat <<'GUIDE_EOF'
 sleep 2
 TITLE="리눅스 한글 입력기 안내"
 MSG="🎉 Solus 한글 입력기(ibus-hangul) 설정이 완료되었습니다!
 
-⌨️  전환: Ctrl+Space 또는 한/영 키
+${FLUXBOX_TIP}⌨️  전환: Ctrl+Space 또는 한/영 키
 ⚙️  설정: ibus-setup (GNOME: 설정 → 키보드 → 입력 소스)
 📝 로그: /var/log/install-ibus-solus-gnome.log
 🔍 미작동 시: 설치 페이지(https://stream9k.github.io/korean_input/)의 3단계(설치 후 검증) 참고
@@ -1392,6 +1398,7 @@ fi
 rm -f "$HOME/.config/autostart/hangul-first-login-guide.desktop"
 rm -f "$0"
 GUIDE_EOF
+  } > "$GUIDE_BIN"
   chmod +x "$GUIDE_BIN"
 
   cat > "$GUIDE_DESK" <<GUIDE_DSK_EOF
