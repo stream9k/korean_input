@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.3"
+SCRIPT_VERSION="2.0.4"
 LOG_FILE="/var/log/install-hangul-kali-xfce.log"
 
 LOG_ENABLED=false
@@ -1515,6 +1515,42 @@ exec-once = fcitx5 -d" "false"
   fi
   if [[ "$_has_ds_i" != "true" || -f "$TARGET_HOME/.fluxbox/startup" ]]; then
     _ensure_wm_ime_line "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$_sh_i" "true" '^[ \t]*exec[ \t]+.*fluxbox([ \t]|$)' "false"
+  fi
+  if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+    local _fb_font=""
+    if command -v fc-list >/dev/null 2>&1 && fc-list : family 2>/dev/null | grep -qx 'Noto Sans CJK KR'; then
+      _fb_font="Noto Sans CJK KR"
+    elif command -v fc-match >/dev/null 2>&1; then
+      _fb_font=$(fc-match -f '%{family}\n' ':lang=ko' 2>/dev/null | head -n 1 | cut -d',' -f1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    fi
+    [[ -z "$_fb_font" ]] && _fb_font="Noto Sans CJK KR"
+    local _fb_overlay="$TARGET_HOME/.fluxbox/overlay"
+    mkdir -p "$TARGET_HOME/.fluxbox"
+    if ! grep -q '^! korean_input: fluxbox CJK font' "$_fb_overlay" 2>/dev/null; then
+      if [[ -s "$_fb_overlay" ]] && [[ -n "$(tail -c 1 "$_fb_overlay" 2>/dev/null | tr -d '\n')" ]]; then
+        printf '\n' >> "$_fb_overlay"
+      fi
+      cat >> "$_fb_overlay" <<EOF
+! korean_input: fluxbox CJK font
+window.font: ${_fb_font}-10
+menu.title.font: ${_fb_font}-10:bold
+menu.frame.font: ${_fb_font}-10
+toolbar.font: ${_fb_font}-10
+toolbar.clock.font: ${_fb_font}-10
+toolbar.workspace.font: ${_fb_font}-10
+toolbar.iconbar.focused.font: ${_fb_font}-10:bold
+toolbar.iconbar.unfocused.font: ${_fb_font}-10
+EOF
+      chown "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.fluxbox" "$_fb_overlay" 2>/dev/null || true
+      ok "Fluxbox 창 제목줄·메뉴 한글 폰트 설정 완료 (~/.fluxbox/overlay: $_fb_font)"
+    fi
+    if [[ -f "$TARGET_HOME/.fluxbox/init" ]] && ! grep -q '^session\.styleOverlay:' "$TARGET_HOME/.fluxbox/init" 2>/dev/null; then
+      if [[ -s "$TARGET_HOME/.fluxbox/init" ]] && [[ -n "$(tail -c 1 "$TARGET_HOME/.fluxbox/init" 2>/dev/null | tr -d '\n')" ]]; then
+        printf '\n' >> "$TARGET_HOME/.fluxbox/init"
+      fi
+      printf 'session.styleOverlay: ~/.fluxbox/overlay\n' >> "$TARGET_HOME/.fluxbox/init"
+      chown "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.fluxbox/init" 2>/dev/null || true
+    fi
   fi
   fi
 

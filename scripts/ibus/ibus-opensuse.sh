@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SCRIPT_VERSION="2.0.3"
+SCRIPT_VERSION="2.0.4"
 LOG_FILE="/var/log/install-ibus-opensuse.log"
 
 LOG_ENABLED=false
@@ -1316,7 +1316,7 @@ main() {
 
   case "$_ibus_family" in
     debian)
-      _pkg_summary="   - apt-get update && apt-get install: ibus, ibus-hangul, im-config, fonts-noto-cjk (+ ibus-gtk/gtk3/gtk4 사용 가능 시)"
+      _pkg_summary="   - apt-get update && apt-get install: ibus, ibus-hangul, im-config, fonts-noto-cjk (+ ibus-gtk/gtk3/gtk4/ibus-wayland 사용 가능 시)"
       _cfg_summary="   - im-config -n ibus\n   - ibus write-cache 및 GNOME/ibus 입력 소스('hangul')/preload-engines 등록(gsettings)\n   - fcitx5 사용자 서비스 비활성화(있는 경우)\n   - $TARGET_HOME/.config/environment.d/ibus.conf, $TARGET_HOME/.xsessionrc, /etc/environment (비-GNOME/non-systemd)\n   - 비-GNOME/WM 자동시작(.config/autostart, .desktop-session/startup 등) 및 첫 로그인 1회 안내 팝업 등록"
       ;;
     vanilla)
@@ -1365,10 +1365,18 @@ main() {
       _extra_warn="$_kde_warn"
     fi
   fi
-  local _cutefish_wayland
+  local _cutefish_wayland _kde_will _kde6_wayland
   _cutefish_wayland=$(is_cutefish_wayland "$SESSION_TYPE" "$DESKTOP")
+  _kde_will=$(will_configure_kde "false" "$TARGET_HOME" "$DESKTOP")
+  _kde6_wayland=$(is_kde6_wayland "$_kde_will" "$SESSION_TYPE" "$DESKTOP")
   if [[ "$_cutefish_wayland" == "true" ]]; then
     _cfg_summary="${_cfg_summary}\n   - Cutefish Wayland 입력기 자동 전환: $TARGET_HOME/.config/cutefish/compositor.conf ([InputMethod] inputMethod=org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop), im-config -n none 및 중복 autostart 정리"
+  fi
+  if [[ "$_kde6_wayland" == "true" ]]; then
+    _cfg_summary="${_cfg_summary}\n   - KDE Plasma 6 Wayland 안전 모드: $TARGET_HOME/.config/kwinrc 가상 키보드(IBus Wayland) 자동 설정, 안전 환경변수(QT_IM_MODULES=\"wayland;ibus\", XMODIFIERS=@im=ibus), im-config -n none(Debian) 및 중복 ibus-daemon 자동시작 방지"
+  fi
+  if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+    _cfg_summary="${_cfg_summary}\n   - Fluxbox 창 제목줄·메뉴 한글 깨짐(□□□) 방지: $TARGET_HOME/.fluxbox/overlay 한글 폰트 자동 등록"
   fi
 
   confirm_before_changes \
@@ -1392,7 +1400,7 @@ main() {
       apt-get update -qq
       local _deb_pkgs=(ibus ibus-hangul im-config fonts-noto-cjk)
       local _opt_pkg
-      for _opt_pkg in ibus-gtk ibus-gtk3 ibus-gtk4; do
+      for _opt_pkg in ibus-gtk ibus-gtk3 ibus-gtk4 ibus-wayland; do
         if apt-cache show "$_opt_pkg" >/dev/null 2>&1; then
           _deb_pkgs+=("$_opt_pkg")
         fi
@@ -1448,6 +1456,14 @@ main() {
   ok "패키지 설치 완료"
   disable_conflicting_imes "ibus" "$USER" "$TARGET_HOME" "$TARGET_UID" "$DESKTOP"
 
+  local _use_kde6_wl="false"
+  if [[ "$_kde6_wayland" == "true" ]]; then
+    if [[ -f /usr/share/applications/org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop || -f /usr/share/applications/org.freedesktop.IBus.Panel.Wayland.Gtk4.desktop ]] || \
+       [[ "$_ibus_family" == "fedora-atomic" || "$_ibus_family" == "opensuse-transactional" || "$_ibus_family" == "vanilla" ]]; then
+      _use_kde6_wl="true"
+    fi
+  fi
+
   # 2. 입력 소스 등록, ibus 엔진 캐시 갱신 및 충돌 서비스 비활성화
   log "[2/3] 입력 소스('hangul') 등록 및 ibus 엔진 캐시 갱신..."
   ibus write-cache --system 2>/dev/null || true
@@ -1475,7 +1491,7 @@ main() {
       sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \
         systemctl --user disable fcitx5 2>/dev/null || true
     fi
-    if pgrep -u "$TARGET_UID" -x ibus-daemon >/dev/null 2>&1; then
+    if [[ "$_use_kde6_wl" != "true" ]] && pgrep -u "$TARGET_UID" -x ibus-daemon >/dev/null 2>&1; then
       sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="$bus" \
         ibus restart 2>/dev/null || true
       sleep 1
@@ -1522,6 +1538,37 @@ XMODIFIERS=@im=ibus
 EOF
       fi
     fi
+  elif [[ "$_use_kde6_wl" == "true" ]]; then
+    cat > "$ENV_FILE" <<'EOF'
+# KDE Plasma 6 Wayland: use KWin Virtual Keyboard (IBus Wayland / text-input-v3)
+# Avoid forcing global QT_IM_MODULE/GTK_IM_MODULE on Plasma 6 Wayland
+QT_IM_MODULES="wayland;ibus"
+XMODIFIERS=@im=ibus
+EOF
+    local _etc_ibus_re="^[[:space:]]*((GTK|QT)_IM_MODULE=['\"]?ibus['\"]?|INPUT_METHOD=['\"]?ibus['\"]?)[[:space:]]*(#.*)?$"
+    if [[ -f /etc/environment && -w /etc/environment ]] && grep -qE "$_etc_ibus_re" /etc/environment 2>/dev/null; then
+      grep -Ev "$_etc_ibus_re" /etc/environment > /etc/environment.tmp || true
+      cat /etc/environment.tmp > /etc/environment
+      rm -f /etc/environment.tmp
+    fi
+    if [[ -w /etc/environment || ( ! -e /etc/environment && -w /etc ) ]]; then
+      if ! grep -qE "^[[:space:]]*XMODIFIERS=['\"]?@im=ibus['\"]?" /etc/environment 2>/dev/null; then
+        if [[ -s /etc/environment ]] && [[ -n "$(tail -c 1 /etc/environment 2>/dev/null | tr -d '\n')" ]]; then
+          printf '\n' >> /etc/environment
+        fi
+        cat >> /etc/environment <<'EOF'
+
+# ibus 환경변수 (XWayland)
+XMODIFIERS=@im=ibus
+EOF
+      fi
+    fi
+  elif [[ "${DESKTOP,,}" == *"gnome"* && "$SESSION_TYPE" == "wayland" ]]; then
+    cat > "$ENV_FILE" <<'EOF'
+# GNOME Wayland safe env: let Qt6 use native text-input-v3
+QT_IM_MODULES="wayland;ibus"
+XMODIFIERS=@im=ibus
+EOF
   else
     cat > "$ENV_FILE" <<'EOF'
 GTK_IM_MODULE=ibus
@@ -1553,7 +1600,7 @@ EOF
   case "$_ibus_family" in
     debian|vanilla)
       if [[ "$_ibus_family" == "debian" ]] && command -v im-config >/dev/null 2>&1; then
-        if [[ "$_cutefish_wayland" == "true" ]]; then
+        if [[ "$_cutefish_wayland" == "true" || "$_use_kde6_wl" == "true" ]]; then
           run_as_user_sh "$USER" "im-config -n none" 2>/dev/null || true
         else
           run_as_user_sh "$USER" "im-config -n ibus" 2>/dev/null || warn "im-config -n ibus 실패 (수동으로 입력기를 ibus로 선택하세요)"
@@ -1572,71 +1619,84 @@ EOF
       fi
       ;;
     fedora|opensuse|opensuse-transactional)
-      if [[ -f /etc/X11/xinit/xinput.d/ibus.conf ]] && command -v alternatives >/dev/null 2>&1; then
-        alternatives --set xinputrc /etc/X11/xinit/xinput.d/ibus.conf 2>/dev/null || true
-      fi
-      if [[ -S "/run/user/$TARGET_UID/bus" ]] && command -v systemctl >/dev/null 2>&1; then
-        sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
-          systemctl --user enable ibus 2>/dev/null || true
-      else
-        run_as_user_sh "$USER" "systemctl --user enable ibus 2>/dev/null || true" || true
-      fi
-      local _is_suse_ibus="false"
-      local PROFILE_FILE="$TARGET_HOME/.bash_profile"
-      if [[ "$_ibus_family" == "opensuse" || "$_ibus_family" == "opensuse-transactional" ]]; then
-        _is_suse_ibus="true"
-        PROFILE_FILE="$TARGET_HOME/.profile"
-        [[ ! -f "$PROFILE_FILE" && -f "$TARGET_HOME/.bash_profile" ]] && PROFILE_FILE="$TARGET_HOME/.bash_profile"
-      else
-        [[ -f "$TARGET_HOME/.profile" && ! -f "$PROFILE_FILE" ]] && PROFILE_FILE="$TARGET_HOME/.profile"
-      fi
-      if ! grep -q "GTK_IM_MODULE=ibus" "$PROFILE_FILE" 2>/dev/null; then
-        if [[ -s "$PROFILE_FILE" ]] && [[ -n "$(tail -c 1 "$PROFILE_FILE" 2>/dev/null | tr -d '\n')" ]]; then
-          printf '\n' >> "$PROFILE_FILE"
+      if [[ "$_use_kde6_wl" == "true" ]]; then
+        if [[ -S "/run/user/$TARGET_UID/bus" ]] && command -v systemctl >/dev/null 2>&1; then
+          sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
+            systemctl --user disable ibus 2>/dev/null || true
+        else
+          run_as_user_sh "$USER" "systemctl --user disable ibus 2>/dev/null || true" || true
         fi
-        cat >> "$PROFILE_FILE" <<'EOF'
+      else
+        if [[ -f /etc/X11/xinit/xinput.d/ibus.conf ]] && command -v alternatives >/dev/null 2>&1; then
+          alternatives --set xinputrc /etc/X11/xinit/xinput.d/ibus.conf 2>/dev/null || true
+        fi
+        if [[ -S "/run/user/$TARGET_UID/bus" ]] && command -v systemctl >/dev/null 2>&1; then
+          sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
+            systemctl --user enable ibus 2>/dev/null || true
+        else
+          run_as_user_sh "$USER" "systemctl --user enable ibus 2>/dev/null || true" || true
+        fi
+        local _is_suse_ibus="false"
+        local PROFILE_FILE="$TARGET_HOME/.bash_profile"
+        if [[ "$_ibus_family" == "opensuse" || "$_ibus_family" == "opensuse-transactional" ]]; then
+          _is_suse_ibus="true"
+          PROFILE_FILE="$TARGET_HOME/.profile"
+          [[ ! -f "$PROFILE_FILE" && -f "$TARGET_HOME/.bash_profile" ]] && PROFILE_FILE="$TARGET_HOME/.bash_profile"
+        else
+          [[ -f "$TARGET_HOME/.profile" && ! -f "$PROFILE_FILE" ]] && PROFILE_FILE="$TARGET_HOME/.profile"
+        fi
+        if ! grep -q "GTK_IM_MODULE=ibus" "$PROFILE_FILE" 2>/dev/null; then
+          if [[ -s "$PROFILE_FILE" ]] && [[ -n "$(tail -c 1 "$PROFILE_FILE" 2>/dev/null | tr -d '\n')" ]]; then
+            printf '\n' >> "$PROFILE_FILE"
+          fi
+          cat >> "$PROFILE_FILE" <<'EOF'
 
 # ibus 환경변수
 export GTK_IM_MODULE=ibus
 export QT_IM_MODULE=ibus
 export XMODIFIERS=@im=ibus
 EOF
-        if [[ "$_is_suse_ibus" == "true" ]] && ! grep -qE '^[[:space:]]*(export[[:space:]]+)?INPUT_METHOD=['\''"]?ibus['\''"]?[[:space:]]*(#.*)?$' "$PROFILE_FILE" 2>/dev/null; then
+          if [[ "$_is_suse_ibus" == "true" ]] && ! grep -qE '^[[:space:]]*(export[[:space:]]+)?INPUT_METHOD=['\''"]?ibus['\''"]?[[:space:]]*(#.*)?$' "$PROFILE_FILE" 2>/dev/null; then
+            echo "export INPUT_METHOD=ibus" >> "$PROFILE_FILE"
+          fi
+        elif [[ "$_is_suse_ibus" == "true" ]] && ! grep -qE '^[[:space:]]*(export[[:space:]]+)?INPUT_METHOD=['\''"]?ibus['\''"]?[[:space:]]*(#.*)?$' "$PROFILE_FILE" 2>/dev/null; then
+          if [[ -s "$PROFILE_FILE" ]] && [[ -n "$(tail -c 1 "$PROFILE_FILE" 2>/dev/null | tr -d '\n')" ]]; then
+            printf '\n' >> "$PROFILE_FILE"
+          fi
           echo "export INPUT_METHOD=ibus" >> "$PROFILE_FILE"
         fi
-      elif [[ "$_is_suse_ibus" == "true" ]] && ! grep -qE '^[[:space:]]*(export[[:space:]]+)?INPUT_METHOD=['\''"]?ibus['\''"]?[[:space:]]*(#.*)?$' "$PROFILE_FILE" 2>/dev/null; then
-        if [[ -s "$PROFILE_FILE" ]] && [[ -n "$(tail -c 1 "$PROFILE_FILE" 2>/dev/null | tr -d '\n')" ]]; then
-          printf '\n' >> "$PROFILE_FILE"
-        fi
-        echo "export INPUT_METHOD=ibus" >> "$PROFILE_FILE"
-      fi
-      chown "$TARGET_UID:$TARGET_GID" "$PROFILE_FILE"
-      ;;
-    fedora-atomic)
-      local PROFILE_FILE="$TARGET_HOME/.bash_profile"
-      [[ -f "$TARGET_HOME/.profile" && ! -f "$PROFILE_FILE" ]] && PROFILE_FILE="$TARGET_HOME/.profile"
-      if ! grep -q "GTK_IM_MODULE=ibus" "$PROFILE_FILE" 2>/dev/null; then
-        cat >> "$PROFILE_FILE" <<'EOF'
-
-# ibus 환경변수
-export GTK_IM_MODULE=ibus
-export QT_IM_MODULE=ibus
-export XMODIFIERS=@im=ibus
-EOF
         chown "$TARGET_UID:$TARGET_GID" "$PROFILE_FILE"
       fi
       ;;
-    arch|steamos)
-      local XPROFILE_FILE="$TARGET_HOME/.xprofile"
-      if ! grep -q "GTK_IM_MODULE=ibus" "$XPROFILE_FILE" 2>/dev/null; then
-        cat >> "$XPROFILE_FILE" <<'EOF'
+    fedora-atomic)
+      if [[ "$_use_kde6_wl" != "true" ]]; then
+        local PROFILE_FILE="$TARGET_HOME/.bash_profile"
+        [[ -f "$TARGET_HOME/.profile" && ! -f "$PROFILE_FILE" ]] && PROFILE_FILE="$TARGET_HOME/.profile"
+        if ! grep -q "GTK_IM_MODULE=ibus" "$PROFILE_FILE" 2>/dev/null; then
+          cat >> "$PROFILE_FILE" <<'EOF'
 
 # ibus 환경변수
 export GTK_IM_MODULE=ibus
 export QT_IM_MODULE=ibus
 export XMODIFIERS=@im=ibus
 EOF
-        chown "$TARGET_UID:$TARGET_GID" "$XPROFILE_FILE"
+          chown "$TARGET_UID:$TARGET_GID" "$PROFILE_FILE"
+        fi
+      fi
+      ;;
+    arch|steamos)
+      if [[ "$_use_kde6_wl" != "true" ]]; then
+        local XPROFILE_FILE="$TARGET_HOME/.xprofile"
+        if ! grep -q "GTK_IM_MODULE=ibus" "$XPROFILE_FILE" 2>/dev/null; then
+          cat >> "$XPROFILE_FILE" <<'EOF'
+
+# ibus 환경변수
+export GTK_IM_MODULE=ibus
+export QT_IM_MODULE=ibus
+export XMODIFIERS=@im=ibus
+EOF
+          chown "$TARGET_UID:$TARGET_GID" "$XPROFILE_FILE"
+        fi
       fi
       ;;
   esac
@@ -1666,6 +1726,85 @@ EOF
       run_as_user_sh "$USER" 'systemctl --user disable ibus 2>/dev/null || true; systemctl --user daemon-reload 2>/dev/null || true' || true
     fi
     configure_cutefish_input_method "ibus" "$TARGET_HOME" "$TARGET_UID" "$TARGET_GID" "$USER" "$SESSION_TYPE" "$DESKTOP"
+  elif [[ "$_use_kde6_wl" == "true" ]]; then
+    local ADIR="$TARGET_HOME/.config/autostart"
+    local _ib_desk
+    mkdir -p "$ADIR"
+    for _ib_desk in ibus.desktop ibus-autostart.desktop; do
+      if [[ -f "/etc/xdg/autostart/$_ib_desk" ]]; then
+        cat > "$ADIR/$_ib_desk" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Disabled Duplicate IBus Autostart
+Hidden=true
+X-GNOME-Autostart-enabled=false
+EOF
+        chown "$TARGET_UID:$TARGET_GID" "$ADIR" "$ADIR/$_ib_desk" 2>/dev/null || true
+      fi
+    done
+    cat > "$ADIR/ibus-daemon.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=IBus Daemon
+Exec=sh -c '[ "${XDG_SESSION_TYPE:-}" != "wayland" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && exec ibus-daemon -drxR'
+NotShowIn=GNOME;
+X-GNOME-Autostart-enabled=true
+Hidden=false
+NoDisplay=false
+EOF
+    chown -R "$TARGET_UID:$TARGET_GID" "$ADIR"
+    if command -v systemctl >/dev/null 2>&1; then
+      run_as_user_sh "$USER" 'systemctl --user disable ibus 2>/dev/null || true; systemctl --user daemon-reload 2>/dev/null || true' || true
+    fi
+    local _ibus_wl_desktop="" _ib_cand
+    for _ib_cand in \
+      "/usr/share/applications/org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop" \
+      "/usr/share/applications/org.freedesktop.IBus.Panel.Wayland.Gtk4.desktop"; do
+      if [[ -f "$_ib_cand" ]]; then
+        _ibus_wl_desktop="$_ib_cand"
+        break
+      fi
+    done
+    [[ -z "$_ibus_wl_desktop" ]] && _ibus_wl_desktop="/usr/share/applications/org.freedesktop.IBus.Panel.Wayland.Gtk3.desktop"
+    local _kwinrc="$TARGET_HOME/.config/kwinrc"
+    mkdir -p "$TARGET_HOME/.config"
+    if command -v kwriteconfig6 >/dev/null 2>&1; then
+      kwriteconfig6 --file "$_kwinrc" --group Wayland --key InputMethod "$_ibus_wl_desktop" 2>/dev/null || true
+    elif command -v kwriteconfig5 >/dev/null 2>&1; then
+      kwriteconfig5 --file "$_kwinrc" --group Wayland --key InputMethod "$_ibus_wl_desktop" 2>/dev/null || true
+    elif [[ -f "$_kwinrc" ]]; then
+      awk -v im="$_ibus_wl_desktop" '
+        BEGIN { in_wayland=0; found_wayland=0; updated=0 }
+        /^\[Wayland\]$/ { in_wayland=1; found_wayland=1; print; next }
+        /^\[/ {
+          if (in_wayland && !updated) { print "InputMethod=" im; updated=1 }
+          in_wayland=0; print; next
+        }
+        in_wayland && /^InputMethod(\[\$e\])?=/ {
+          if (!updated) { print "InputMethod=" im; updated=1 }
+          next
+        }
+        { print }
+        END {
+          if (in_wayland && !updated) { print "InputMethod=" im }
+          else if (!found_wayland) { print ""; print "[Wayland]"; print "InputMethod=" im }
+        }
+      ' "$_kwinrc" > "${_kwinrc}.tmp" && mv "${_kwinrc}.tmp" "$_kwinrc"
+    else
+      printf '[Wayland]\nInputMethod=%s\n' "$_ibus_wl_desktop" > "$_kwinrc"
+    fi
+    chown "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.config" "$_kwinrc" 2>/dev/null || true
+    if [[ -S "/run/user/$TARGET_UID/bus" ]] && command -v sudo >/dev/null 2>&1; then
+      local _qdbus=""
+      if command -v qdbus6 >/dev/null 2>&1; then _qdbus="qdbus6"
+      elif command -v qdbus >/dev/null 2>&1; then _qdbus="qdbus"
+      fi
+      if [[ -n "$_qdbus" ]]; then
+        sudo -u "$USER" XDG_RUNTIME_DIR="/run/user/$TARGET_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus" \
+          "$_qdbus" org.kde.KWin /KWin reconfigure 2>/dev/null || true
+      fi
+    fi
+    ok "KDE Plasma 가상 키보드(IBus Wayland) 자동 설정 완료 ($_ibus_wl_desktop)"
   elif [[ "$_ibus_family" != "vanilla" && ! "${DESKTOP,,}" == *"gnome"* ]]; then
     local ADIR="$TARGET_HOME/.config/autostart"
     mkdir -p "$ADIR"
@@ -1741,6 +1880,42 @@ exec-once = ibus-daemon -drxR" "false"
   fi
   if [[ "$_has_ds_i" != "true" || -f "$TARGET_HOME/.fluxbox/startup" ]]; then
     _ensure_wm_ime_line "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$_sh_i" "true" '^[ \t]*exec[ \t]+.*fluxbox([ \t]|$)' "false"
+  fi
+  if [[ "${DESKTOP,,}" == *"fluxbox"* || -d "$TARGET_HOME/.fluxbox" ]]; then
+    local _fb_font=""
+    if command -v fc-list >/dev/null 2>&1 && fc-list : family 2>/dev/null | grep -qx 'Noto Sans CJK KR'; then
+      _fb_font="Noto Sans CJK KR"
+    elif command -v fc-match >/dev/null 2>&1; then
+      _fb_font=$(fc-match -f '%{family}\n' ':lang=ko' 2>/dev/null | head -n 1 | cut -d',' -f1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    fi
+    [[ -z "$_fb_font" ]] && _fb_font="Noto Sans CJK KR"
+    local _fb_overlay="$TARGET_HOME/.fluxbox/overlay"
+    mkdir -p "$TARGET_HOME/.fluxbox"
+    if ! grep -q '^! korean_input: fluxbox CJK font' "$_fb_overlay" 2>/dev/null; then
+      if [[ -s "$_fb_overlay" ]] && [[ -n "$(tail -c 1 "$_fb_overlay" 2>/dev/null | tr -d '\n')" ]]; then
+        printf '\n' >> "$_fb_overlay"
+      fi
+      cat >> "$_fb_overlay" <<EOF
+! korean_input: fluxbox CJK font
+window.font: ${_fb_font}-10
+menu.title.font: ${_fb_font}-10:bold
+menu.frame.font: ${_fb_font}-10
+toolbar.font: ${_fb_font}-10
+toolbar.clock.font: ${_fb_font}-10
+toolbar.workspace.font: ${_fb_font}-10
+toolbar.iconbar.focused.font: ${_fb_font}-10:bold
+toolbar.iconbar.unfocused.font: ${_fb_font}-10
+EOF
+      chown "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.fluxbox" "$_fb_overlay" 2>/dev/null || true
+      ok "Fluxbox 창 제목줄·메뉴 한글 폰트 설정 완료 (~/.fluxbox/overlay: $_fb_font)"
+    fi
+    if [[ -f "$TARGET_HOME/.fluxbox/init" ]] && ! grep -q '^session\.styleOverlay:' "$TARGET_HOME/.fluxbox/init" 2>/dev/null; then
+      if [[ -s "$TARGET_HOME/.fluxbox/init" ]] && [[ -n "$(tail -c 1 "$TARGET_HOME/.fluxbox/init" 2>/dev/null | tr -d '\n')" ]]; then
+        printf '\n' >> "$TARGET_HOME/.fluxbox/init"
+      fi
+      printf 'session.styleOverlay: ~/.fluxbox/overlay\n' >> "$TARGET_HOME/.fluxbox/init"
+      chown "$TARGET_UID:$TARGET_GID" "$TARGET_HOME/.fluxbox/init" 2>/dev/null || true
+    fi
   fi
   fi
   ok "환경변수 설정 완료"

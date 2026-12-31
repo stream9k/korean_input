@@ -5,7 +5,7 @@
 
 set -eu
 
-SCRIPT_VERSION="2.0.3"
+SCRIPT_VERSION="2.0.4"
 LOG_FILE="/var/log/install-hangul-alpine-desktop.log"
 
 LOG_ENABLED=false
@@ -1258,6 +1258,46 @@ exec-once = ${_wm_cmd}" "false" && ok "$(msg "Hyprland config에 $_wm_label 자�
   fi
   if [ "$_ew_has_ds" != "true" ] || [ -f "$_wm_home/.fluxbox/startup" ]; then
     _ensure_wm_ime_sh "fluxbox" ".fluxbox/startup" "/etc/X11/fluxbox/fluxbox-startup" "$_wm_sh" "true" '^[ \t]*exec[ \t]+.*fluxbox([ \t]|$)' "false" && ok "$(msg "Fluxbox startup에 $_wm_label 자동시작 등록 완료" "Registered $_wm_label autostart in Fluxbox startup")" || true
+  fi
+  _fb_need=false
+  case "$_wm_desk" in
+    *[Ff][Ll][Uu][Xx][Bb][Oo][Xx]*) _fb_need=true ;;
+  esac
+  if [ "$_fb_need" = "true" ] || [ -d "$_wm_home/.fluxbox" ]; then
+    _fb_font=""
+    if command -v fc-list >/dev/null 2>&1 && fc-list : family 2>/dev/null | grep -qx 'Noto Sans CJK KR'; then
+      _fb_font="Noto Sans CJK KR"
+    elif command -v fc-match >/dev/null 2>&1; then
+      _fb_font=$(fc-match -f '%{family}\n' ':lang=ko' 2>/dev/null | head -n 1 | cut -d',' -f1 | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    fi
+    [ -z "$_fb_font" ] && _fb_font="Noto Sans CJK KR"
+    _fb_overlay="$_wm_home/.fluxbox/overlay"
+    mkdir -p "$_wm_home/.fluxbox"
+    if ! grep -q '^! korean_input: fluxbox CJK font' "$_fb_overlay" 2>/dev/null; then
+      if [ -s "$_fb_overlay" ] && [ -n "$(tail -c 1 "$_fb_overlay" 2>/dev/null | tr -d '\n')" ]; then
+        printf '\n' >> "$_fb_overlay"
+      fi
+      cat >> "$_fb_overlay" <<EOF
+! korean_input: fluxbox CJK font
+window.font: ${_fb_font}-10
+menu.title.font: ${_fb_font}-10:bold
+menu.frame.font: ${_fb_font}-10
+toolbar.font: ${_fb_font}-10
+toolbar.clock.font: ${_fb_font}-10
+toolbar.workspace.font: ${_fb_font}-10
+toolbar.iconbar.focused.font: ${_fb_font}-10:bold
+toolbar.iconbar.unfocused.font: ${_fb_font}-10
+EOF
+      chown "$_wm_uid:$_wm_gid" "$_wm_home/.fluxbox" "$_fb_overlay" 2>/dev/null || true
+      ok "$(msg "Fluxbox 창 제목줄·메뉴 한글 폰트 설정 완료 (~/.fluxbox/overlay: $_fb_font)" "Configured Korean font in Fluxbox overlay (~/.fluxbox/overlay: $_fb_font)")"
+    fi
+    if [ -f "$_wm_home/.fluxbox/init" ] && ! grep -q '^session\.styleOverlay:' "$_wm_home/.fluxbox/init" 2>/dev/null; then
+      if [ -s "$_wm_home/.fluxbox/init" ] && [ -n "$(tail -c 1 "$_wm_home/.fluxbox/init" 2>/dev/null | tr -d '\n')" ]; then
+        printf '\n' >> "$_wm_home/.fluxbox/init"
+      fi
+      printf 'session.styleOverlay: ~/.fluxbox/overlay\n' >> "$_wm_home/.fluxbox/init"
+      chown "$_wm_uid:$_wm_gid" "$_wm_home/.fluxbox/init" 2>/dev/null || true
+    fi
   fi
 }
 
